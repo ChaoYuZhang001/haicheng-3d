@@ -370,9 +370,9 @@ function actProm(p, a, dt) {
 }
 
 // ------------------------------------------------------------------ evening square dance (广场舞) at People's Square
-const SQ = { x: -485, z: -88 }, BPM = 126;
+const SQ = { x: -485, z: -91 }, BPM = 126;
 let dance = null, danceCool = 0, speaker = null;
-const danceTime = () => G.clock >= 18.5 && G.clock < 22;
+const danceTime = () => G.clock >= 17.5 && G.clock < 22;
 function startDance() {
   const q = Q(), cols = q >= 2 ? 5 : 4, rows = q === 0 ? 2 : 3, members = [];
   const leader = { x: SQ.x, z: SQ.z + 4.6, yaw: Math.PI };
