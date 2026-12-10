@@ -9,6 +9,7 @@ import { garageBlips, garagePrompt } from './garage.js';
 import { enterDist } from './vehicles.js';
 const missionBlips = () => [...storyBlips(), ...sideBlips(), ...fleetBlips(), ...garageBlips()];
 import { radioName } from './audio.js';
+import { suspicion, guards, alarm } from './stealth.js';
 
 const $ = (id) => document.getElementById(id);
 let mapCanvas, mm, mmx, big, bigx;
@@ -83,10 +84,16 @@ export function updateHud(dt) {
   }
   $('timer').style.display = G.timer != null ? 'block' : 'none';
   if (G.timer != null) { const t = Math.max(0, G.timer); $('timer').textContent = `${Math.floor(t / 60)}:${pad(Math.floor(t % 60))}`; }
-  $('crosshair').style.display = (P.aiming && !P.vehicle) || (P.vehicle && G.mouse.right) ? 'block' : 'none';
+  $('crosshair').style.display = !P.scoped && ((P.aiming && !P.vehicle) || (P.vehicle && G.mouse.right)) ? 'block' : 'none';
+  $('scope').style.display = P.scoped ? 'block' : 'none';
+  if (P.scoped) $('scopeZoom').textContent = `${Math.round(62 / (G.scopeFov || 12))}×`;
+  // stealth: how close the most suspicious guard is to raising the alarm
+  const sus = guards.length ? suspicion() : -1;
+  $('alertbar').style.display = sus >= 0 ? 'block' : 'none';
+  if (sus >= 0) { $('alertFill').style.width = Math.round(sus * 100) + '%'; $('alertbar').classList.toggle('hot', sus > 0.6 || alarm.on); $('alertText').textContent = alarm.on ? '警报！' : sus > 0.6 ? '快被发现了' : sus > 0.05 ? '有人起疑' : '未被发现'; }
   $('crosshair').classList.toggle('hit', (G.hitMarker = (G.hitMarker || 0) - dt) > 0);
   $('crosshair').classList.toggle('kill', (G.killMarker = (G.killMarker || 0) - dt) > 0);
-  if (G.killMarker > 0 && !P.vehicle) $('crosshair').style.display = 'block'; // a kill shows even after letting go of aim
+  if (G.killMarker > 0 && !P.vehicle && !P.scoped) $('crosshair').style.display = 'block'; // a kill shows even after letting go of aim
   drawDamageDirs(dt, P);
   $('stamina').style.width = P.stamina * 100 + '%';
   $('stamina').parentElement.style.opacity = P.stamina < 0.99 ? 1 : 0;
@@ -100,6 +107,7 @@ export function updateHud(dt) {
     const gv = GIVERS[G.progress];
     if (!G.mission && gv && Math.hypot(P.pos.x - gv.x, P.pos.z - gv.z) < 12) prompt = `走进黄圈开始任务：<b>${gv.name}</b>`;
   } else if (P.vehicle && P.vehicle.speed > 12) prompt = '';
+  if (G.usePrompt) prompt = G.usePrompt; // rooftop lift, silent takedown: F does these before getting into anything
   if (!prompt) prompt = G.sidePrompt || garagePrompt();
   $('prompt').innerHTML = prompt; $('prompt').style.display = prompt ? 'block' : 'none';
 }

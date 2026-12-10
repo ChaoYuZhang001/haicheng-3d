@@ -148,7 +148,7 @@ export function updateFx(dt) {
 export const pickups = [];
 const pickMats = {};
 export function addPickup(kind, x, y, z, amount = 0, respawn = 0) {
-  const colors = { cash: 0x39d353, health: 0xff3b3b, armor: 0x3ba7ff, pistol: 0xffd23b, smg: 0xffa53b, shotgun: 0xff7b3b, rifle: 0xff3bd8 };
+  const colors = { cash: 0x39d353, health: 0xff3b3b, armor: 0x3ba7ff, pistol: 0xffd23b, smg: 0xffa53b, shotgun: 0xff7b3b, rifle: 0xff3bd8, sniper: 0x3bd8ff };
   if (!pickMats[kind]) pickMats[kind] = new THREE.MeshStandardMaterial({ color: colors[kind], emissive: colors[kind], emissiveIntensity: 0.8, transparent: true, opacity: 0.9 });
   const geo = kind === 'cash' ? new THREE.BoxGeometry(0.5, 0.25, 0.3) : kind === 'health' ? new THREE.OctahedronGeometry(0.35) : kind === 'armor' ? new THREE.CylinderGeometry(0.3, 0.3, 0.12, 12).rotateX(Math.PI / 2) : new THREE.BoxGeometry(0.15, 0.2, 0.6);
   const m = new THREE.Mesh(geo, pickMats[kind]); m.position.set(x, y + 0.7, z); G.scene.add(m);

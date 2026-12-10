@@ -88,6 +88,8 @@ export function sfx(name, vol = 1, pos = null) {
     case 'smg': noise(0.12, 2400, 1, 0.6 * vol); tone(180, 0.06, 0.3 * vol, 'square', -100); break;
     case 'rifle': noise(0.35, 1400, 0.8, 1 * vol); tone(90, 0.2, 0.6 * vol, 'sawtooth', -60); break;
     case 'shotgun': noise(0.5, 900, 0.7, 1.2 * vol); tone(70, 0.3, 0.7 * vol, 'sawtooth', -40); break;
+    // a hard crack, then the report rolling back off the buildings
+    case 'sniper': noise(0.45, 2600, 0.9, 1.25 * vol); tone(62, 0.4, 0.8 * vol, 'sawtooth', -30); setTimeout(() => noise(1.6, 520, 0.5, 0.32 * vol), 130); setTimeout(() => noise(1.2, 380, 0.5, 0.16 * vol), 520); break;
     case 'explosion': noise(1.8, 400, 0.5, 1.6 * vol); tone(55, 1.2, 1 * vol, 'sine', -35); break;
     case 'crash': noise(0.4, 700, 1.5, 0.9 * vol, 'bandpass'); tone(90, 0.25, 0.4 * vol, 'square', -50); break;
     case 'punch': noise(0.08, 500, 2, 0.6 * vol, 'bandpass'); break;

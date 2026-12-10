@@ -109,11 +109,12 @@ const STOCK = [
   { k: 'smg', name: '冲锋枪', price: 1200, desc: '含 90 发子弹' },
   { k: 'shotgun', name: '霰弹枪', price: 1500, desc: '含 18 发子弹' },
   { k: 'rifle', name: '步枪', price: 3000, desc: '含 90 发子弹' },
+  { k: 'sniper', name: '狙击枪', price: 6000, desc: '含 15 发子弹 · 右键开镜 · 滚轮调倍率' },
   { k: 'ammo', name: '补满弹药', price: 0, desc: '已有武器各 +3 弹匣' },
   { k: 'armor', name: '防弹衣', price: 500, desc: '护甲 100' },
   { k: 'health', name: '急救包', price: 150, desc: '生命 100' },
 ];
-const ammoPrice = () => P().inv.filter((w) => w !== 'fist').reduce((s, w) => s + { pistol: 60, smg: 150, shotgun: 120, rifle: 240 }[w], 0);
+const ammoPrice = () => P().inv.filter((w) => w !== 'fist').reduce((s, w) => s + { pistol: 60, smg: 150, shotgun: 120, rifle: 240, sniper: 300 }[w], 0);
 const wallDist = (x, z, nx, nz) => { const t = raycastWorld(new THREE.Vector3(x - nx * 0.3, CURB + 2, z - nz * 0.3), new THREE.Vector3(-nx, 0, -nz), 14); return t < 14 ? t + 0.3 : Infinity; };
 function signTexture(text) {
   const c = document.createElement('canvas'); c.width = 512; c.height = 128; const g = c.getContext('2d');
@@ -187,7 +188,7 @@ function buy(i) {
 export function shopKey(code) {
   if (!shopAt) return false;
   if (code === 'KeyF' || code === 'Escape' || code === 'Enter') { closeShop(); return true; }
-  const m = /^Digit([1-7])$/.exec(code); if (m) { buy(+m[1] - 1); return true; }
+  const m = /^Digit([1-8])$/.exec(code); if (m) { buy(+m[1] - 1); return true; }
   return false;
 }
 let shopCool = 0;

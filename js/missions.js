@@ -1,4 +1,5 @@
 // Story missions. Protagonist 陈龙 returns to 海城 (a Shanghai-inspired city).
+// Chapters 1-6 are here; 7-12 (stealth, escort, sniper, river chase, siege, helicopter finale) are in story2.js.
 import * as THREE from 'three';
 import { G, rpick } from './state.js';
 import { Vehicle, steerTo, startTraffic, randomLaneSpot } from './vehicles.js';
@@ -6,8 +7,11 @@ import { Ped, LOOKS } from './actors.js';
 import { groundY, CURB } from './world.js';
 import { addPickup } from './fx.js';
 import { sfx } from './audio.js';
+import { ring, markerMat, cpMat, say, objective, dist, P, PP, later, clearTimers, tickTimers, spawnCar, spawnEnemy, npc, blipAt } from './mkit.js';
+import { CHAPTERS2 } from './story2.js';
+import { chapterIntro } from './cutscene.js';
 
-// Mission giver spots (marker "M" on map)
+// Mission giver spots (marker "M" on map), one per chapter
 export const GIVERS = [
   { id: 0, name: '阿婆的面馆', who: '李阿婆', x: -306, z: -40 },
   { id: 1, name: '外滩·和平饭店', who: '周老板', x: -114, z: -250 },
@@ -15,16 +19,13 @@ export const GIVERS = [
   { id: 3, name: '老城厢·豫园', who: '王师傅', x: -140, z: 317.5 },
   { id: 4, name: '外高桥码头', who: '周老板', x: 556, z: 566 },
   { id: 5, name: '世纪公园', who: '林静', x: 556, z: -55 },
+  { id: 6, name: '外高桥·保税区', who: '林静', x: 635.5, z: 694 },
+  { id: 7, name: '老城厢·王师傅家', who: '王师傅', x: -225, z: 255 },
+  { id: 8, name: '外滩·海关大楼', who: '周老板', x: -114.5, z: -190 },
+  { id: 9, name: '十六铺码头', who: '林静', x: -79, z: 88 },
+  { id: 10, name: '阿婆的面馆', who: '李阿婆', x: -306, z: -40 },
+  { id: 11, name: '人民广场直升机坪', who: '王师傅', x: -470, z: -16 },
 ];
-
-const markerMat = new THREE.MeshBasicMaterial({ color: 0xffd23b, transparent: true, opacity: 0.35, depthWrite: false });
-const cpMat = new THREE.MeshBasicMaterial({ color: 0xffd23b, transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide });
-function ring(x, z, r = 2.2, mat = markerMat) {
-  const g = new THREE.Group();
-  const cyl = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 3, 32, 1, true), mat);
-  cyl.position.y = 1.5; g.add(cyl);
-  g.position.set(x, groundY(x, z), z); G.scene.add(g); return g;
-}
 
 let giverMarks = [];
 export function initMissions() {
@@ -37,29 +38,6 @@ export function initMissions() {
 export function refreshGivers() {
   giverMarks.forEach((m, i) => { m.visible = !G.mission && G.progress === i; });
 }
-
-// helpers -----------------------------------------------------------------
-const hero = (s) => s.replaceAll('陈龙', G.heroName || '陈龙').replaceAll('阿龙', G.heroNick || '阿龙');
-const say = (who, text, t = 4.5) => G.subtitle?.(hero(who), hero(text), t);
-const objective = (t) => G.objective?.(t);
-function dist(a, x, z) { return Math.hypot(a.x - x, a.z - z); }
-const P = () => G.player;
-// game-time timers (pause-safe, cleared when a mission ends)
-let timers = [];
-function later(fn, ms) { timers.push({ t: ms / 1000, fn }); }
-function clearTimers() { timers = []; }
-const PP = () => (P().vehicle ? P().vehicle.pos : P().pos);
-
-function spawnCar(type, x, z, heading, color) { const v = new Vehicle(type, color, x, z, heading); v.keep = true; v.sync(); return v; }
-function spawnEnemy(x, z, weapon = 'pistol', health = 70, look) {
-  const p = new Ped({ x, z, look: look || LOOKS.gang(), role: 'gang', weapon, health, aggressive: true });
-  p.keep = true; p.mood = 'walk'; p.state = 'idle'; G.peds.push(p); p.missionEnemy = true; return p;
-}
-function npc(x, z, look, heading = 0) {
-  const p = new Ped({ x, z, look, role: 'mission', weapon: 'fist', health: 100 });
-  p.keep = true; p.god = true; p.heading = heading; p.mood = 'idle'; p.think = function (dt) { this.vel.set(0, 0, 0); this.physics(dt); }; G.peds.push(p); return p;
-}
-function blipAt(x, z, color = '#ffd23b') { return { x, z, color }; }
 
 // Each mission: list of stages. stage = {start(m), update(m,dt) -> true when done}
 const MISSIONS = [
@@ -228,7 +206,7 @@ const MISSIONS = [
     }, update(m, dt) { return (m.endT -= dt) <= 0; } },
   ], cleanup(m) { m.enemies?.forEach((e) => (e.keep = false)); if (m.boss) m.boss.keep = false; } },
 
-  { title: '终章 · 海城之巅', reward: 20000, giver: 5, stages: [
+  { title: '第六章 · 世纪车队', reward: 12000, giver: 5, stages: [
     { start(m) {
       say('林静', '赵董的车队要从这里经过逃往机场。拦下他——证据我已经发给警方了。', 5);
       m.car = spawnCar('suv', 550, -70, Math.PI, 0x111214); m.car.health = 2500;
@@ -276,11 +254,13 @@ const MISSIONS = [
     } },
     { start(m) {
       G.setWanted(0);
-      say('林静(电话)', '结束了，陈龙。警方已经查封了华盛集团。', 4);
-      later(() => say('陈龙', '海城……还是那个海城。但从今天起，它属于每一个在这里讨生活的人。', 6), 4200);
-      m.endT = 10;
+      say('林静(电话)', '结束了……至少华盛集团完了，警方已经查封了他们的总部。', 4.5);
+      later(() => say('陈龙', '可我总觉得，事情没这么简单。', 3.5), 4800);
+      later(() => say('林静(电话)', '你的直觉没错：赵董的账本不见了。明晚来外高桥保税区找我。', 5), 8600);
+      m.endT = 14;
     }, update(m, dt) { return (m.endT -= dt) <= 0; } },
   ], cleanup(m) { m.convoy?.forEach((v) => { v.keep = false; v.locked = false; }); if (m.zhao) m.zhao.keep = false; if (m.car) m.car.keep = false; G.timer = null; } },
+  ...CHAPTERS2,
 ];
 export const MISSION_TITLES = MISSIONS.map((m) => m.title);
 
@@ -288,42 +268,60 @@ G.progress = 0;
 export function startMission(i) {
   const def = MISSIONS[i]; if (!def) return;
   const m = { def, si: 0, blip: null };
-  G.mission = m; refreshGivers();
-  G.banner?.(def.title, '任务开始');
+  G.mission = m; G.retry = null; refreshGivers();
   def.stages[0].start(m);
+  // a short letterboxed shot of the hero and whoever gives the job, with the chapter title
+  const speaker = G.peds.filter((p) => p.role === 'mission' && !p.dead && p.pos.distanceTo(P().pos) < 9).sort((a, b) => a.pos.distanceTo(P().pos) - b.pos.distanceTo(P().pos))[0];
+  if (!P().vehicle && !def.noIntro) chapterIntro(def.title, speaker); else G.banner?.(def.title, '任务开始');
 }
 G.failMission = (why) => {
   const m = G.mission; if (!m) return false;
   clearTimers();
-  m.def.cleanup(m); G.mission = null; G.timer = null;
-  sfx('fail'); G.banner?.('任务失败', why, '#ff4040'); objective(''); refreshGivers();
+  try { m.def.cleanup(m); } catch (e) { console.error(e); } G.mission = null; G.timer = null;
+  sfx('fail'); G.banner?.('任务失败', `${why} · 按 Y 重试`, '#ff4040'); objective(''); refreshGivers();
+  G.retry = { i: G.progress, t: 20 };
   return false;
 };
+// Y after a failure: back to where the chapter starts and straight into it
+export function retryMission() {
+  const r = G.retry, p = P(); if (!r || G.mission || p.dead || G.cutscene) return;
+  const gv = GIVERS[r.i]; if (!gv) return;
+  if (p.vehicle) { const v = p.vehicle; v.dismount(); v.driver = null; v.mode = 'free'; p.vehicle = null; p.mesh.visible = true; }
+  G.setWanted(0);
+  p.pos.set(gv.x, groundY(gv.x, gv.z), gv.z); p.vel.set(0, 0, 0); p.vy = 0; p.firstFrame = true;
+  G.fade?.();
+  startMission(r.i);
+}
 function passMission() {
   const m = G.mission; m.def.cleanup(m); G.mission = null; clearTimers();
   G.money += m.def.reward; G.progress++; G.stats.missions++;
   sfx('mission'); G.banner?.('任务完成', `+¥${m.def.reward}`, '#ffd23b'); objective('');
   refreshGivers();
-  if (G.progress >= MISSIONS.length) later(() => G.banner?.('海城风云 · 完', '感谢游玩！城市仍可自由探索', '#ffd23b'), 4000);
+  if (G.progress >= MISSIONS.length) later(() => G.banner?.('海城风云 · 完', `${G.endingName ? G.endingName + ' · ' : ''}感谢游玩！城市仍可自由探索`, '#ffd23b'), 4500);
   else { const next = GIVERS[G.progress]; later(() => next && G.toast?.(`新任务：${next.name}（地图黄色 M）`), 3500); }
   G.save?.();
 }
 
 export function updateMissions(dt) {
-  for (const t of timers) if ((t.t -= dt) <= 0 && !t.done) { t.done = true; t.fn(); }
-  timers = timers.filter((t) => !t.done);
+  tickTimers(dt);
+  if (G.retry && (G.retry.t -= dt) <= 0) G.retry = null;
   giverMarks.forEach((g) => g.children[0] && (g.children[0].material.opacity = 0.25 + Math.sin(G.time * 4) * 0.1));
   if (!G.mission) {
     const gv = GIVERS[G.progress];
-    if (gv && !P().dead && dist(PP(), gv.x, gv.z) < 2.5 && !P().vehicle) startMission(G.progress);
+    if (gv && !P().dead && !G.cutscene && dist(PP(), gv.x, gv.z) < 2.5 && !P().vehicle) startMission(G.progress);
     return;
   }
   const m = G.mission, st = m.def.stages[m.si];
-  const r = st.update(m, dt);
-  if (r === true) {
-    m.si++;
-    if (m.si >= m.def.stages.length) passMission();
-    else m.def.stages[m.si].start(m);
+  try {
+    const r = st.update(m, dt);
+    if (r === true && G.mission === m) {
+      m.si++;
+      if (m.si >= m.def.stages.length) passMission();
+      else m.def.stages[m.si].start(m);
+    }
+  } catch (e) { // a scripting bug ends the chapter (retry with Y) instead of stopping the whole game
+    console.error(e);
+    if (G.mission === m) { try { G.failMission('任务出错了'); } catch (e2) { console.error(e2); G.mission = null; } }
   }
 }
 export function missionBlips() {

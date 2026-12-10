@@ -136,6 +136,7 @@ function gunParts(type) {
     pistol: [B(0.034, 0.042, 0.19, 0, 0.012, 0.08), B(0.03, 0.1, 0.045, 0, -0.045, 0.005), C(0.008, 0.03, 0.185, 0.012)],
     smg: [B(0.045, 0.07, 0.34, 0, 0, 0.12), B(0.035, 0.13, 0.045, 0, -0.08, 0.06), B(0.03, 0.11, 0.04, 0, -0.06, -0.02), C(0.012, 0.12, 0.33, 0.01), B(0.025, 0.03, 0.16, 0, -0.005, -0.12)],
     shotgun: [B(0.05, 0.065, 0.34, 0, 0, 0.1), C(0.018, 0.42, 0.42, 0.012), C(0.016, 0.3, 0.38, -0.025), B(0.04, 0.1, 0.24, 0, -0.035, -0.17), B(0.03, 0.09, 0.04, 0, -0.065, 0.02)],
+    sniper: [B(0.05, 0.07, 0.42, 0, 0, 0.1), C(0.011, 0.62, 0.6, 0.012), C(0.022, 0.3, 0.1, 0.075), B(0.012, 0.035, 0.02, 0, 0.045, 0.02), B(0.012, 0.035, 0.02, 0, 0.045, 0.18), B(0.045, 0.1, 0.3, 0, -0.03, -0.22), B(0.03, 0.1, 0.04, 0, -0.07, -0.02), B(0.05, 0.012, 0.012, 0.03, 0.02, 0.0)],
     rifle: [B(0.05, 0.075, 0.38, 0, 0, 0.12), C(0.012, 0.3, 0.45, 0.01), B(0.034, 0.15, 0.05, 0, -0.09, 0.12), B(0.03, 0.1, 0.04, 0, -0.065, -0.01), B(0.042, 0.085, 0.24, 0, -0.02, -0.17), B(0.03, 0.03, 0.1, 0, 0.055, 0.1)],
   }[type];
   return (gunGeo[type] = parts);
@@ -143,8 +144,8 @@ function gunParts(type) {
 export function attachGun(h, type) {
   if (h.gun) { h.aR.el.remove(h.gun); h.gun = null; }
   if (!type || type === 'fist') return;
-  const g = new THREE.Group(), black = mat(0x151515, 0.4), wood = mat(0x4a2e1a, 0.7);
-  gunParts(type).forEach((geo, i) => { const m = new THREE.Mesh(geo, type === 'shotgun' && i === 3 ? wood : black); m.castShadow = true; g.add(m); });
+  const g = new THREE.Group(), black = mat(0x151515, 0.4), wood = mat(0x4a2e1a, 0.7), olive = mat(0x3b4030, 0.75);
+  gunParts(type).forEach((geo, i) => { const m = new THREE.Mesh(geo, type === 'shotgun' && i === 3 ? wood : type === 'sniper' && i === 5 ? olive : black); m.castShadow = true; g.add(m); });
   g.position.set(0, -0.3, 0.02); g.rotation.x = -Math.PI / 2;
   h.aR.el.add(g); h.gun = g;
 }

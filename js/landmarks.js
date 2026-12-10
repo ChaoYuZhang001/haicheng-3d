@@ -130,7 +130,15 @@ function bundLandmarks(scene) {
   const cx = -135, cz = -165;
   bld('stone').walls(cx, cz, 34, 70, CURB, 30, [16, 14]); bld('roof').top(cx, cz, 34, 70, CURB + 30);
   bld('stone').walls(cx, cz, 16, 16, CURB + 30, 26, [16, 14]); bld('roof').top(cx, cz, 16, 16, CURB + 56);
-  addBox(cx - 17, cx + 17, cz - 35, cz + 35, 60);
+  // stepped colliders, so the roof terrace (reached by the lift in chapter 9) can be walked on
+  addBox(cx - 17, cx + 17, cz - 35, cz + 35, CURB + 30);
+  addBox(cx - 8, cx + 8, cz - 8, cz + 8, CURB + 56);
+  addCircle(cx, cz, 5.5, CURB + 74);
+  // a knee-high parapet round the roof terrace (low enough that a rifle shot from a few metres back clears it)
+  for (const [x, z, w, d] of [[cx + 16.75, cz, 0.5, 70], [cx - 16.75, cz, 0.5, 70], [cx, cz + 34.75, 34, 0.5], [cx, cz - 34.75, 34, 0.5]]) {
+    add(scene, new THREE.BoxGeometry(w, 0.6, d), stone, x, CURB + 30.3, z);
+    addBox(x - w / 2, x + w / 2, z - d / 2, z + d / 2, CURB + 30.6, CURB + 29.8);
+  }
   // clock faces
   const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
   g.fillStyle = '#efe6c8'; g.beginPath(); g.arc(128, 128, 120, 0, 7); g.fill();
@@ -154,7 +162,9 @@ function bundLandmarks(scene) {
   bld('stone').walls(px, pz, 34, 70, CURB, 46, [16, 14]); bld('roof').top(px, pz, 34, 70, CURB + 46);
   bld('stone').walls(px, pz, 14, 14, CURB + 46, 14, [16, 14]);
   add(scene, new THREE.ConeGeometry(11, 16, 4), green, px, CURB + 68, pz).rotation.y = Math.PI / 4;
-  addBox(px - 17, px + 17, pz - 35, pz + 35, 76);
+  addBox(px - 17, px + 17, pz - 35, pz + 35, CURB + 46);
+  addBox(px - 7, px + 7, pz - 7, pz + 7, CURB + 60);
+  addCircle(px, pz, 6, CURB + 76);
   return hands;
 }
 

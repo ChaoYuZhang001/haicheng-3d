@@ -13,6 +13,8 @@ export const WEAPONS = {
   smg:     { name: '冲锋枪', dmg: 16, rate: 0.08, range: 90, spread: 0.035, mag: 30, reload: 1.6, sfx: 'smg', auto: true, kick: 0.012 },
   shotgun: { name: '霰弹枪', dmg: 14, rate: 0.85, range: 40, spread: 0.08, mag: 6, reload: 2.2, sfx: 'shotgun', pellets: 8, kick: 0.08 },
   rifle:   { name: '步枪', dmg: 34, rate: 0.12, range: 200, spread: 0.018, mag: 30, reload: 1.9, sfx: 'rifle', auto: true, kick: 0.02 },
+  // pin-point through the scope (right mouse), wild from the hip
+  sniper:  { name: '狙击枪', dmg: 150, rate: 1.15, range: 460, spread: 0.0006, mag: 5, reload: 2.8, sfx: 'sniper', kick: 0.1, scope: true },
 };
 
 export class Character {
@@ -137,7 +139,7 @@ export class Character {
     // a hard hit carries the body a little way along the shot
     this.slide = d ? new THREE.Vector3(d.x, 0, d.z).normalize().multiplyScalar(Math.min(4.5, 0.8 + (this.lastHitN || 0) / 18)) : null;
     this.vel.set(0, 0, 0); this.crouch = false;
-    if (this.mesh.visible && !this.swimming) {
+    if (this.mesh.visible && !this.swimming && !this.quietKill) { // a silent takedown leaves no blood
       // where the torso will come to rest: the slide's end point, plus half a body length in the fall direction
       const f = this.h.fall || -1, hx = Math.sin(this.heading) * f * 0.55, hz = Math.cos(this.heading) * f * 0.55;
       const sl = this.slide ? this.slide.clone().multiplyScalar(1 / 5) : new THREE.Vector3();
@@ -180,7 +182,7 @@ export class Character {
     G.fx.flash(o, 6, 0xffbb66, 0.05);
     G.fx.muzzle(o, dir, w.pellets ? 1.4 : w.auto ? 0.9 : 1);
     if (this === G.player) G.fx.casing(o, this.heading);
-    const n = w.pellets || 1, spread = w.spread * (this === G.player ? (this.speed > 1 ? 1.6 : 1) : 1.5);
+    const n = w.pellets || 1, spread = w.scope && this === G.player && !this.scoped ? 0.05 : w.spread * (this === G.player ? (this.speed > 1 ? 1.6 : 1) : 1.5);
     for (let k = 0; k < n; k++) {
       const d = dir.clone().add(new THREE.Vector3((Math.random() - 0.5) * spread * 2, (Math.random() - 0.5) * spread * 2, (Math.random() - 0.5) * spread * 2)).normalize();
       shoot(this, o, d, w);

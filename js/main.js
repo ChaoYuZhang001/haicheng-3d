@@ -4,7 +4,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
-import { G } from './state.js';
+import { G, clamp } from './state.js';
 import { buildCity, finalizeCity, groundY, instances } from './world.js';
 import { buildStreet, updateStreet, G_steam } from './street.js';
 import { buildLandmarks, makeSigns } from './landmarks.js';
@@ -12,7 +12,9 @@ import { initEnv, updateEnv } from './env.js';
 import { initFx, updateFx, updatePickups, addPickup } from './fx.js';
 import { Player } from './player.js';
 import { updatePopulation, spawnTraffic, spawnParked } from './spawn.js';
-import { initMissions, updateMissions, onPlayerDied, GIVERS, MISSION_TITLES, refreshGivers } from './missions.js';
+import { initMissions, updateMissions, onPlayerDied, GIVERS, MISSION_TITLES, refreshGivers, retryMission } from './missions.js';
+import { buildStory, updateStory } from './story2.js';
+import { cutsceneKey } from './cutscene.js';
 import { initHud, updateHud } from './hud.js';
 import { initSide, updateSide, sideKey, shopKey, resetSide } from './side.js';
 import { buildFleet, initFleet, updateFleet } from './fleet.js';
@@ -30,7 +32,7 @@ const tick = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 
 const saved = JSON.parse(localStorage.getItem('haicheng-save') || 'null');
 const isMobile = /Android|iPhone|iPad/i.test(navigator.userAgent);
 G.settings = { quality: saved?.quality ?? (isMobile ? 0 : 1), sens: saved?.sens ?? 1, timeMode: saved?.timeMode ?? 'real' }; // timeMode: 'real' follows the device clock, 'fast' = 24-minute days
-G.save = () => localStorage.setItem('haicheng-save', JSON.stringify({ progress: G.progress, money: G.money, quality: G.settings.quality, sens: G.settings.sens, timeMode: G.settings.timeMode, inv: G.player.inv, ammo: G.player.ammo, clock: G.clock, side: G.sideSave, name: $('heroName').value.trim() || '陈龙', played: G.started || !!saved?.played }));
+G.save = () => localStorage.setItem('haicheng-save', JSON.stringify({ progress: G.progress, money: G.money, quality: G.settings.quality, sens: G.settings.sens, timeMode: G.settings.timeMode, inv: G.player.inv, ammo: G.player.ammo, clock: G.clock, side: G.sideSave, ending: G.ending || null, name: $('heroName').value.trim() || '陈龙', played: G.started || !!saved?.played }));
 
 async function boot() {
   const q = G.settings.quality;
@@ -51,7 +53,7 @@ async function boot() {
   clockHands = buildLandmarks(scene).hands;
   finalizeCity(scene); makeSigns(scene);
   if (!/nostreet/.test(location.search)) G.streetStats = buildStreet(scene, instances);
-  buildFleet(scene);
+  buildFleet(scene); buildStory(scene); // before initEnv, which collects the glowing materials
   status('正在布置天空与黄浦江…'); await tick();
   initEnv(scene, renderer, q); initFx(scene);
   initSignals(scene); initBeams(scene); initWeather(scene);
@@ -74,7 +76,7 @@ async function boot() {
   G.player = new Player(start.x + 6, start.z + 4);
   G.player.yaw = Math.PI * 0.5;
   if (saved) {
-    G.progress = saved.progress || 0; G.money = saved.money ?? 500; if (G.settings.timeMode === 'fast') G.clock = saved.clock ?? 12.5;
+    G.progress = saved.progress || 0; G.money = saved.money ?? 500; G.ending = saved.ending || null; G.endingName = { A: '结局一 · 以血还血', B: '结局二 · 法网恢恢' }[G.ending] || ''; if (G.settings.timeMode === 'fast') G.clock = saved.clock ?? 12.5;
     for (const w of saved.inv || []) if (w !== 'fist') G.player.give(w, saved.ammo?.[w] || 30);
   }
   // put the player near the current mission giver
@@ -104,7 +106,7 @@ async function boot() {
   if (musicOn) await pressToContinue();
   $('loading').style.display = 'none';
   $('menu').style.display = 'flex';
-  $('continueInfo').textContent = G.progress > 0 ? `进度：${MISSION_TITLES[G.progress] ? '下一个任务：' + MISSION_TITLES[G.progress] : '主线已通关'} · ¥${G.money}` : '';
+  $('continueInfo').textContent = G.progress > 0 ? `进度：${MISSION_TITLES[G.progress] ? '下一个任务：' + MISSION_TITLES[G.progress] : '主线已通关' + (G.endingName ? `（${G.endingName}）` : '')} · ¥${G.money}` : '';
   $('quality').value = $('quality2').value = String(G.settings.quality);
   $('sens').value = String(G.settings.sens);
   $('timeMode').value = $('timeMode2').value = G.settings.timeMode;
@@ -127,28 +129,36 @@ addEventListener('keydown', (e) => {
   if (G.shopOpen && !G.paused && (garageKey(e.code) || shopKey(e.code))) { e.preventDefault(); return; } // shop menus take F, Esc and the number keys
   if (e.code === 'Escape' || e.code === 'KeyP') { togglePause(); return; }
   if (G.paused) return;
+  if (G.cutscene) { if (!e.repeat) cutsceneKey(e.code); e.preventDefault(); return; } // skip it, or pick a choice
   G.keys[e.code] = true;
   if (e.code === 'KeyF' || e.code === 'Enter') G.player.tryEnter();
+  if (e.code === 'KeyY') retryMission();
   if (e.code === 'KeyM') { G.showMap = !G.showMap; $('bigmap').style.display = G.showMap ? 'block' : 'none'; }
   if (e.code === 'KeyR') G.player.startReload();
   if (e.code === 'KeyG') sideKey();
   if (e.code === 'KeyQ') G.player.cycle(-1);
   if (e.code === 'KeyE') G.player.cycle(1);
   if (e.code === 'KeyT' && G.player.vehicle) G.toast(`电台：${nextStation()}`);
-  if (/^Digit[1-5]$/.test(e.code)) { const w = ['fist', 'pistol', 'smg', 'shotgun', 'rifle'][+e.code[5] - 1]; if (G.player.inv.includes(w)) G.player.setWeapon(w); }
+  if (/^Digit[1-6]$/.test(e.code)) { const w = ['fist', 'pistol', 'smg', 'shotgun', 'rifle', 'sniper'][+e.code[5] - 1]; if (G.player.inv.includes(w)) G.player.setWeapon(w); }
   if (e.code === 'KeyC' && G.player.vehicle) { G.player.yaw = G.player.vehicle.heading; G.keys.KeyC = false; } // in a car C recentres the camera; on foot it toggles crouch
 });
 addEventListener('keyup', (e) => { G.keys[e.code] = false; });
 addEventListener('mousemove', (e) => { if (document.pointerLockElement && !G.paused) { G.mouse.dx += e.movementX; G.mouse.dy += e.movementY; } });
 addEventListener('mousedown', (e) => {
-  if (!G.started || G.paused || G.shopOpen) return;
+  if (!G.started || G.paused || G.shopOpen || G.choosing) return; // a choice on screen takes the click itself
   if (!document.pointerLockElement) { canvasLock(); return; }
+  if (G.cutscene) { cutsceneKey('Mouse' + e.button); return; }
   if (e.button === 0) G.mouse.down = true; if (e.button === 2) G.mouse.right = true;
 });
 addEventListener('mouseup', (e) => { if (e.button === 0) G.mouse.down = false; if (e.button === 2) G.mouse.right = false; });
 addEventListener('contextmenu', (e) => e.preventDefault());
-addEventListener('wheel', (e) => { if (G.started && !G.paused && !G.player.vehicle) G.player.cycle(e.deltaY > 0 ? 1 : -1); });
-document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && G.started && !G.paused && !isMobile) togglePause(true); });
+addEventListener('wheel', (e) => {
+  if (!G.started || G.paused || G.player.vehicle || G.cutscene) return;
+  if (G.player.scoped) G.scopeFov = clamp((G.scopeFov || 12) * (e.deltaY > 0 ? 1.25 : 0.8), 4, 24); // scope magnification
+  else G.player.cycle(e.deltaY > 0 ? 1 : -1);
+});
+// losing the pointer pauses, except when a story choice released it on purpose
+document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && G.started && !G.paused && !isMobile && !G.choosing) togglePause(true); });
 
 function togglePause(force) {
   G.paused = force ?? !G.paused;
@@ -308,7 +318,7 @@ function step(dt) {
     P.update(h);
     updatePopulation(h);
   }
-  updatePickups(dt, P); updateMissions(dt); updateSide(dt); updateFleet(dt); updateGarage(dt); updateFx(dt);
+  updatePickups(dt, P); updateMissions(dt); updateStory(dt); updateSide(dt); updateFleet(dt); updateGarage(dt); updateFx(dt);
   // steam rising from street-stall pots near the player
   if ((G.steamT = (G.steamT || 0) - dt) <= 0) { G.steamT = 0.25; const f = P.vehicle ? P.vehicle.pos : P.pos; for (const p of G_steam) if (Math.abs(p[0] - f.x) < 45 && Math.abs(p[2] - f.z) < 45) G.fx.emit({ x: p[0], y: p[1], z: p[2] }, { x: (Math.random() - 0.5) * 0.3, y: 0.7 + Math.random() * 0.4, z: (Math.random() - 0.5) * 0.3 }, [0.92, 0.92, 0.92], 0.22, 0.25, 2.2, { grow: 0.5, drag: 0.6 }); }
   if (G.cine) G.cine(dt);

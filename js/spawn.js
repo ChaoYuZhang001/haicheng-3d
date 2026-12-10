@@ -152,7 +152,7 @@ export function updatePopulation(dt) {
   if (liveC < CAR_MAX() && Math.random() < 0.4) spawnTraffic(G.started ? 120 : 30, CAR_R);
 
   // AI
-  for (const p of G.peds) { p.think(dt); const near = p.pos.distanceTo(f) < 85; p.mesh.visible = near && !p.vehicle && !p.hidden; if (near) p.sync(dt); }
+  for (const p of G.peds) { p.think(dt); const near = p.pos.distanceTo(f) < (p.farVis || 85); p.mesh.visible = near && !p.vehicle && !p.hidden; if (near) p.sync(dt); } // farVis: story targets seen through a scope or from the air
   for (const v of G.vehicles) {
     if (v === G.player.vehicle) { v.sync(); continue; }
     if (v.burning) { v.fireT -= dt; if (Math.random() < 0.5) G.fx.fire(v.pos.clone().add(new THREE.Vector3(0, v.t.H, v.t.L * 0.35).applyAxisAngle(new THREE.Vector3(0, 1, 0), 0))); if (v.fireT <= 0) v.explode(); }
@@ -194,7 +194,7 @@ export function updatePopulation(dt) {
       }
     }
     if (v !== G.player.vehicle && v.mode !== 'traffic') for (const o of G.vehicles) if (o !== v && o !== G.player.vehicle && o.pos.distanceTo(v.pos) < 12) vehHit(v, o);
-    const dv = v.pos.distanceTo(f); v.mesh.visible = dv < 330; if (dv < 260) v.sync();
+    const dv = v.pos.distanceTo(f); v.mesh.visible = dv < (v.farVis || 330); if (dv < (v.farVis || 260)) v.sync();
   }
   updateWanted(dt);
   G.noise = Math.max(0, (G.noise || 0) - dt * 2);

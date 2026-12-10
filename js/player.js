@@ -56,7 +56,7 @@ export class Player extends Character {
   update(dt) {
     const K = G.keys, M = G.mouse;
     // camera look
-    const sens = 0.0024 * (G.settings?.sens || 1);
+    const sens = 0.0024 * (G.settings?.sens || 1) * (this.scoped ? (G.scopeFov || 12) / 62 : 1); // finer through the scope
     this.yaw -= M.dx * sens; this.pitch = clamp(this.pitch + M.dy * sens, -0.6, 1.2);
     if (M.dx || M.dy) this.lookT = 0; else this.lookT = (this.lookT || 0) + dt;
     M.dx = M.dy = 0;
@@ -64,7 +64,7 @@ export class Player extends Character {
     this.tickWeapon(dt);
     this.sinceHurt = (this.sinceHurt || 0) + dt;
     if (this.sinceHurt > 5 && this.health < 60) this.health = Math.min(60, this.health + dt * 2.5);
-    if (this.vehicle) return this.updateDriving(dt);
+    if (this.vehicle) { this.scoped = false; return this.updateDriving(dt); }
 
     // on-foot movement relative to camera yaw
     let ix = 0, iz = 0;
@@ -76,6 +76,7 @@ export class Player extends Character {
     if (sprint && len) this.crouch = false;
     this.stamina = clamp(this.stamina + (sprint && len ? -0.12 : 0.2) * dt, 0, 1);
     this.aiming = M.right || (M.down && this.weapon !== 'fist');
+    this.scoped = this.weapon === 'sniper' && M.right && !this.swimming;
     const speed = this.swimming ? 2.2 : this.crouch ? (this.aiming ? 1.6 : 2.1) : this.aiming ? 2.4 : sprint ? 7.5 : 4.2;
     if (len) {
       const dx = (fx * iz + fz * ix) / len, dz = (fz * iz - fx * ix) / len;
@@ -100,14 +101,15 @@ export class Player extends Character {
   // ray from camera through crosshair; returns direction from player muzzle
   aimDir() {
     const cam = G.camera, d = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion);
-    const far = raycastWorld(cam.position, d, 250);
-    const target = cam.position.clone().addScaledVector(d, Math.min(far, 250));
+    const reach = Math.max(250, WEAPONS[this.weapon]?.range || 0), far = raycastWorld(cam.position, d, reach);
+    const target = cam.position.clone().addScaledVector(d, Math.min(far, reach));
     const o = this.pos.clone().add(new THREE.Vector3(Math.sin(this.heading) * 0.55, 1.45, Math.cos(this.heading) * 0.55));
     return target.sub(o).normalize();
   }
 
   tryEnter() {
     if (this.dead) return;
+    if (!this.vehicle && G.onUse?.()) return; // the story's own F actions (rooftop lift, takedowns) come first
     if (this.vehicle) return this.exitVehicle();
     let best = null, bd = 5.5;
     for (const v of G.vehicles) {
@@ -163,7 +165,7 @@ export class Player extends Character {
     this.hornT -= dt;
     this.pos.copy(v.pos); this.heading = v.heading;
     // drive-by: aim with mouse (shoot sideways/forwards)
-    if (G.mouse.down && this.weapon !== 'fist' && ['pistol', 'smg'].includes(this.weapon)) {
+    if (G.mouse.down && (['pistol', 'smg'].includes(this.weapon) || (this.weapon === 'rifle' && (v.kind === 'heli' || v.kind === 'boat')))) {
       const dir = this.aimDir(), o = v.pos.clone().add(new THREE.Vector3(0, v.kind === 'heli' ? 1.6 : 1.4, 0)).addScaledVector(dir, v.kind === 'heli' ? 3 : 1.5);
       this.fire(dir, o);
       if (!WEAPONS[this.weapon].auto) G.mouse.down = false;
@@ -186,6 +188,18 @@ export class Player extends Character {
   updateCamera(dt) {
     const cam = G.camera;
     const v = this.vehicle;
+    if (this.scoped && !v && !this.dead) {
+      // through the scope: first person from the eye, body hidden, magnification on the mouse wheel
+      const eye = this.pos.clone(); eye.y += this.crouch ? 1.2 : 1.62;
+      const cp = Math.cos(this.pitch), sp = Math.sin(this.pitch), fwd = new THREE.Vector3(Math.sin(this.yaw) * cp, -sp, Math.cos(this.yaw) * cp);
+      cam.position.copy(eye).addScaledVector(fwd, 0.3); this.camPos.copy(cam.position);
+      this.camLook.copy(eye).addScaledVector(fwd, 20); cam.lookAt(this.camLook);
+      if (G.recoil > 0) { this.pitch -= G.recoil * 0.25; G.recoil *= Math.exp(-dt * 12); }
+      cam.fov = G.scopeFov || 12; cam.updateProjectionMatrix();
+      this.mesh.visible = false; this.wasScoped = true;
+      return;
+    }
+    if (this.wasScoped) { this.wasScoped = false; if (!v) this.mesh.visible = true; this.firstFrame = true; }
     let target, dist, height;
     if (v) {
       target = v.pos.clone().add(new THREE.Vector3(0, v.t.H * 0.9, 0));
