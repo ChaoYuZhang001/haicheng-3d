@@ -73,15 +73,17 @@ function buildKiosks(scene) {
     g.fillStyle = '#c9a227'; g.fillRect(0, 0, 64, 5);
   });
   const mats = {
-    frame: new THREE.MeshStandardMaterial({ color: 0x3a4048, metalness: 0.6, roughness: 0.4 }),
-    glass: new THREE.MeshStandardMaterial({ color: 0x9fc4d8, metalness: 0.2, roughness: 0.1, transparent: true, opacity: 0.35, depthWrite: false }),
+    frame: new THREE.MeshStandardMaterial({ color: 0x9aa3ad, metalness: 0.5, roughness: 0.35 }),
+    strip: new THREE.MeshStandardMaterial({ color: 0xfff4dc, emissive: 0xfff0d0, emissiveIntensity: 0.3 }),
+    glass: new THREE.MeshStandardMaterial({ color: 0xb8dcef, metalness: 0.1, roughness: 0.05, transparent: true, opacity: 0.45, depthWrite: false, emissive: 0x4a7a9a, emissiveIntensity: 0.15 }),
     stairs: new THREE.MeshStandardMaterial({ map: stairs, roughness: 0.8 }),
     name: new THREE.MeshStandardMaterial({ map: atlas, emissive: 0xffffff, emissiveMap: atlas, emissiveIntensity: 0.4, roughness: 0.5 }),
     logo: new THREE.MeshStandardMaterial({ map: logo, emissive: 0xffffff, emissiveMap: logo, emissiveIntensity: 0.4, roughness: 0.5 }),
   };
+  mats.strip.userData.nightGlow = 2.4; mats.strip.userData.dayGlow = 0.3;
   mats.name.userData.nightGlow = 1.2; mats.name.userData.dayGlow = 0.35;
   mats.logo.userData.nightGlow = 1.4; mats.logo.userData.dayGlow = 0.35;
-  const lists = { frame: [], glass: [], stairs: [], name: [], logo: [] };
+  const lists = { frame: [], glass: [], stairs: [], name: [], logo: [], strip: [] };
   const km = new THREE.Matrix4();
   const part = (k, geo, x, y, z, ry = 0, rx = 0) => { geo.rotateX(rx); geo.rotateY(ry); geo.translate(x, y, z); geo.applyMatrix4(km); lists[k].push(geo); };
   const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
@@ -101,6 +103,7 @@ function buildKiosks(scene) {
     }
     part('glass', box(2.1, 2.5, 0.04), 0, 1.35, -2.05);
     part('frame', box(2.6, 0.14, 4.6), 0, 2.78, 0, 0, 0.05);
+    part('strip', box(0.5, 0.05, 3.6), 0, 2.69, 0);
     part('frame', box(0.14, 3.2, 0.14), -0.8, 1.6, -2.32);
     part('logo', box(0.72, 0.72, 0.72), -0.8, 3.45, -2.32);
     // a solid footprint (the open end faces the sidewalk; F is used just in front of it)
@@ -120,8 +123,8 @@ let car, tunnelMove, lineTex, lineCtx, carPeople = [];
 function buildCarriage(scene) {
   car = new THREE.Group(); car.position.set(0, CAR_Y, 0); car.visible = false; scene.add(car);
   const B = (c) => new THREE.MeshBasicMaterial({ color: c });
-  const floor = B(0x4b4f55), wall = B(0xc9ced5), wall2 = B(0xb3b9c1), seat = B(0x2f63a8), ceil = B(0xe8ebef), pole = B(0xaeb5bd), dark = B(0x0b0c0e);
-  const strip = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 2.2, 2.1) });
+  const floor = B(0x2e3135), wall = B(0x7d838b), wall2 = B(0x666c74), seat = B(0x24508a), ceil = B(0x8a9097), pole = B(0x8d949c), dark = B(0x0b0c0e);
+  const strip = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.15, 1.15, 1.1) });
   const add = (geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); car.add(o); return o; };
   const L = 16, W = 2.9, H = 2.3;
   add(new THREE.BoxGeometry(W, 0.1, L), floor, 0, -0.05, 0);
@@ -153,7 +156,7 @@ function buildCarriage(scene) {
   add(new THREE.BoxGeometry(7.5, 5.5, 260), new THREE.MeshBasicMaterial({ color: 0x121417, side: THREE.BackSide }), 0, 1.8, 0);
   for (const sx of [-1, 1]) add(new THREE.BoxGeometry(0.15, 0.3, 260), B(0x24272b), sx * 3.5, 0.6, 0);
   tunnelMove = new THREE.Group(); car.add(tunnelMove);
-  const lights = new THREE.InstancedMesh(new THREE.BoxGeometry(0.15, 0.14, 0.9), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 2.0, 1.4) }), 44);
+  const lights = new THREE.InstancedMesh(new THREE.BoxGeometry(0.15, 0.14, 0.9), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 2.0, 1.2) }), 44);
   const ribs = new THREE.InstancedMesh(new THREE.BoxGeometry(0.3, 5.4, 0.35), B(0x1d2024), 44);
   const d = new THREE.Object3D();
   for (let i = 0; i < 22; i++) for (const sx of [-1, 1]) {
@@ -264,7 +267,7 @@ function updateBoat(dt) {
   const p = pathAt(boat.s, boat.p);
   boat.g.position.set(p.x, WATER_Y + 0.4 + Math.sin(G.time * 0.9) * 0.06, p.z);
   boat.g.rotation.set(Math.sin(G.time * 0.7) * 0.008, p.h, Math.sin(G.time * 0.8 + 1) * 0.012);
-  const near = Math.abs(boat.g.position.x - P().pos.x) + Math.abs(boat.g.position.z - P().pos.z) < 160 || ride?.kind === 'cruise';
+  const f = P()?.pos, near = !f || Math.abs(boat.g.position.x - f.x) + Math.abs(boat.g.position.z - f.z) < 160 || ride?.kind === 'cruise';
   for (const h of boat.crowd) { h.root.visible = near; if (near) animateHuman(h, 0, dt); }
   boat.bulbMat.color.setScalar(0.5 + G.night * 1.6);
 }
@@ -343,7 +346,7 @@ function stopShow() {
 }
 function updateShow(dt) {
   const slot = Math.floor(G.clock * 2);
-  if (slot !== show.slot) { if (show.slot >= 0 && G.night > 0.55) startShow(); show.slot = slot; }
+  if (slot !== show.slot) { if (show.slot >= 0 && G.night > 0.55 && G.time - show.t0 > 5) startShow(); show.slot = slot; } // t0: not in the first seconds, while the clock settles
   if (!show.on) return;
   const t = (show.t += dt);
   if (t >= 60) { stopShow(); return; }
@@ -560,7 +563,7 @@ export const plugin = {
     const st = document.createElement('style');
     st.textContent = '#shop.metro{background:rgba(6,10,24,.88);border-color:rgba(70,130,255,.55)}#shop.metro .sh-t{color:#8fb6ff}#shop.metro .sh-i i{color:#ffd23b}';
     document.head.appendChild(st);
-    show.slot = Math.floor(G.clock * 2);
+    show.t0 = G.time;
   },
   update(dt) {
     updateBoat(dt); updateShow(dt);
