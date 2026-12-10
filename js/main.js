@@ -15,6 +15,7 @@ import { updatePopulation, spawnTraffic, spawnParked } from './spawn.js';
 import { initMissions, updateMissions, onPlayerDied, GIVERS, MISSION_TITLES, refreshGivers, retryMission } from './missions.js';
 import { buildStory, updateStory } from './story2.js';
 import { cutsceneKey } from './cutscene.js';
+import { collectSmall, updateCull, initPacing, shouldRender, adaptResolution } from './perf.js';
 import { loadPlugins, callPlugins, savePlugins, loadPluginSaves } from './plugins.js';
 import { initHud, updateHud } from './hud.js';
 import { initSide, updateSide, sideKey, shopKey, resetSide } from './side.js';
@@ -35,8 +36,8 @@ const tick = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 
 // ------------------------------------------------------------ settings
 const saved = JSON.parse(localStorage.getItem('haicheng-save') || 'null');
 const isMobile = /Android|iPhone|iPad/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)) || /[?&]touch\b/.test(location.search); // iPadOS reports a desktop UA; ?touch forces the touch layout
-G.settings = { quality: saved?.quality ?? (isMobile ? 0 : 1), sens: saved?.sens ?? 1, timeMode: saved?.timeMode ?? 'real' }; // timeMode: 'real' follows the device clock, 'fast' = 24-minute days
-G.save = () => localStorage.setItem('haicheng-save', JSON.stringify({ progress: G.progress, money: G.money, quality: G.settings.quality, sens: G.settings.sens, timeMode: G.settings.timeMode, inv: G.player.inv, ammo: G.player.ammo, clock: G.clock, side: G.sideSave, ending: G.ending || null, plugins: savePlugins(), name: $('heroName').value.trim() || '陈龙', played: G.started || !!saved?.played }));
+G.settings = { quality: saved?.quality ?? (isMobile ? 0 : 1), sens: saved?.sens ?? 1, timeMode: saved?.timeMode ?? 'real', fpsCap: saved?.fpsCap ?? (isMobile ? 30 : 60) }; // timeMode: 'real' follows the device clock, 'fast' = 24-minute days
+G.save = () => localStorage.setItem('haicheng-save', JSON.stringify({ progress: G.progress, money: G.money, quality: G.settings.quality, sens: G.settings.sens, timeMode: G.settings.timeMode, fpsCap: G.settings.fpsCap, inv: G.player.inv, ammo: G.player.ammo, clock: G.clock, side: G.sideSave, ending: G.ending || null, plugins: savePlugins(), name: $('heroName').value.trim() || '陈龙', played: G.started || !!saved?.played }));
 
 async function boot() {
   const q = G.settings.quality;
@@ -76,7 +77,7 @@ async function boot() {
   composer.addPass(new OutputPass());
   if (q === 1) composer.addPass(new SMAAPass(window.innerWidth * renderer.getPixelRatio(), window.innerHeight * renderer.getPixelRatio()));
   composer.setSize(window.innerWidth, window.innerHeight);
-  G.composer = composer; G.bloom = bloom;
+  G.composer = composer; G.bloom = bloom; initPacing(renderer);
 
   status('正在召唤市民与车流…'); await tick();
   const start = GIVERS[0];
@@ -118,6 +119,8 @@ async function boot() {
   $('quality').value = $('quality2').value = String(G.settings.quality);
   $('sens').value = String(G.settings.sens);
   $('timeMode').value = $('timeMode2').value = G.settings.timeMode;
+  $('fpsCap').value = String(G.settings.fpsCap);
+  G.smallMeshes = collectSmall(G.scene); // after the plugins built their props
   if (saved?.name) $('heroName').value = saved.name;
   // first visit: one primary "start" button that plays the opening; returning players get continue / new / replay
   const hasSave = !!saved && (saved.progress > 0 || !!saved.played);
@@ -240,6 +243,7 @@ $('quality').onchange = () => applyQuality(+$('quality').value);
 $('sens').oninput = () => { G.settings.sens = +$('sens').value; };
 for (const id of ['timeMode', 'timeMode2']) $(id).onchange = () => { G.settings.timeMode = $(id).value; $('timeMode').value = $('timeMode2').value = G.settings.timeMode; G.save(); };
 $('btnReload').onclick = () => applyQuality(+$('quality2').value);
+$('fpsCap').onchange = () => { G.settings.fpsCap = +$('fpsCap').value; G.save(); };
 
 // mobile touch controls
 if (isMobile) {
@@ -318,11 +322,16 @@ let last = performance.now(), fpsT = 0, frames = 0;
 function loop() {
   requestAnimationFrame(loop);
   const now = performance.now();
+  if (G.loopOff) { last = now; return; } // automated tests step and render on demand
+  if (!shouldRender(now - last)) return; // frame cap: skip this display refresh
   let dt = Math.min(0.05, (now - last) / 1000); last = now;
-  if (G.loopOff) return; // automated tests step and render on demand
-  if (!G.started || G.paused) { G.composer.render(); return; }
+  if (!G.started || G.paused) { if (!G.paused || (frames++ & 1)) G.composer.render(); return; } // menus redraw at half rate
   step(dt);
+  updateCull(G.camera);
+  // balanced quality redraws the sun's shadow map every other frame (it follows the player, so the lag is invisible)
+  if (G.settings.quality === 1) { G.renderer.shadowMap.autoUpdate = false; if (frames & 1) G.renderer.shadowMap.needsUpdate = true; }
   G.composer.render();
+  adaptResolution(dt * 1000); // the time between frames includes the GPU work of the previous one
   frames++; fpsT += dt; if (fpsT > 1) { $('fps').textContent = frames + ' FPS'; frames = 0; fpsT = 0; }
   if (Math.floor(G.time) % 30 === 0 && Math.floor(G.time - dt) % 30 !== 0) G.save();
 }

@@ -20,7 +20,7 @@ export const WEAPONS = {
 export class Character {
   constructor(opts = {}) {
     this.h = makeHuman(opts.look || {});
-    this.mesh = this.h.root; G.scene.add(this.mesh);
+    this.mesh = this.h.root; this.mesh.userData.dynamic = true; G.scene.add(this.mesh);
     this.pos = new THREE.Vector3(opts.x || 0, 0, opts.z || 0); this.pos.y = groundY(this.pos.x, this.pos.z);
     this.vel = new THREE.Vector3(); this.vy = 0; this.heading = opts.heading || 0;
     this.health = opts.health ?? 100; this.maxHealth = this.health; this.armor = opts.armor || 0;
@@ -344,6 +344,16 @@ export class Ped extends Character {
   fight(dt) {
     const T = this.target;
     if (!T || T.dead) { this.mood = 'walk'; this.leaveCover(); return; }
+    // police who have lost sight of the player don't know where they are: they run to the last-seen spot and search around it
+    if (this.role === 'cop' && T === G.player && G.wanted > 0 && !G.policeSees && G.lastSeen) {
+      this.leaveCover(); this.crouch = false;
+      if (!this.searchAt || this.searchAt.distanceToSquared(G.lastSeen) > 1) { this.searchAt = G.lastSeen.clone(); this.searchOff = null; }
+      if (!this.searchOff || this.searchT <= 0) { const a = Math.random() * Math.PI * 2, r = 4 + Math.random() * 14; this.searchOff = { x: Math.cos(a) * r, z: Math.sin(a) * r }; this.searchT = 3 + Math.random() * 3; }
+      this.searchT -= dt;
+      const sx = this.searchAt.x + this.searchOff.x - this.pos.x, sz = this.searchAt.z + this.searchOff.z - this.pos.z, sd = Math.hypot(sx, sz) || 1;
+      if (sd > 1.5) this.heading = this.nav(sx / sd, sz / sd, sd > 25 ? 4.6 : 2.4, dt); else this.vel.multiplyScalar(0.8);
+      return;
+    }
     const tp = T.vehicle ? T.vehicle.pos : T.pos;
     const dx = tp.x - this.pos.x, dz = tp.z - this.pos.z, d = Math.hypot(dx, dz) || 1;
     this.heading += angDiff(this.heading, Math.atan2(dx, dz)) * Math.min(1, dt * 8);

@@ -49,7 +49,7 @@ export function initEnv(scene, renderer, quality) {
   water.rotation.x = -Math.PI / 2; water.position.y = WATER_Y + 0.4; scene.add(water);
   // reflection pass is expensive: refresh every other frame, and skip when the river is far away
   const mirror = water.onBeforeRender; let wf = 0;
-  water.onBeforeRender = function (r, s, cam) { wf++; if (Math.abs(cam.position.x) > 380 && wf % 20) return; if (quality < 2 && wf % 2) return; mirror.call(this, r, s, cam); };
+  water.onBeforeRender = function (r, s, cam) { wf++; if (Math.abs(cam.position.x) > 380 && wf % 20) return; if (Math.abs(cam.position.x) > 220 && wf % 6) return; const every = quality > 1 ? 1 : quality > 0 ? 3 : 4; if (wf % every) return; mirror.call(this, r, s, cam); };
   water.material.uniforms.size.value = 3;
   // riverbed
   const bed = new THREE.Mesh(new THREE.PlaneGeometry(140, 3400), new THREE.MeshStandardMaterial({ color: 0x1e2a26 }));

@@ -243,7 +243,7 @@ export class Vehicle {
     const k = this.kind;
     this.model = carModel(type, color ?? (type === 'taxi' ? rpick([0x23b0a5, 0xd8b23a, 0x2b7fd4]) : type === 'police' ? 0xf4f4f4 : type === 'bus' ? 0x2e7d4f
       : type === 'ev' ? rpick(EV_PAINT) : type === 'super' ? rpick(SUPER_PAINT) : k === 'bike' ? rpick(BIKE_PAINT) : k === 'boat' ? rpick(BOAT_PAINT) : k === 'heli' ? rpick(HELI_PAINT) : rpick(PAINT)));
-    this.mesh = this.model.root; G.scene.add(this.mesh);
+    this.mesh = this.model.root; this.mesh.userData.dynamic = true; G.scene.add(this.mesh);
     this.pos = new THREE.Vector3(x, k === 'boat' ? WATER_Y + 0.23 : groundY(x, z), z); this.vel = new THREE.Vector3(); this.vy = 0;
     this.heading = heading; this.steer = 0; this.speedF = 0;
     this.health = type === 'bus' ? 2000 : k === 'bike' ? 450 : k === 'heli' ? 1400 : 1000; this.maxHealth = this.health; this.dead = false; this.fireT = 0;

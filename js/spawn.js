@@ -1,7 +1,7 @@
 // Population manager: pedestrians, traffic, parked cars, police / wanted system
 import * as THREE from 'three';
 import { G, rpick, clamp, angDiff } from './state.js';
-import { blocks, groundY, CURB, collideCircle, near, RIVER, bridgeAt } from './world.js';
+import { blocks, groundY, CURB, collideCircle, near, RIVER, bridgeAt, raycastWorld } from './world.js';
 import { Vehicle, startTraffic, updateTraffic, randomLaneSpot, steerTo } from './vehicles.js';
 import { Ped, LOOKS } from './actors.js';
 import { vehHit } from './player.js';
@@ -11,6 +11,7 @@ const PED_MAX = () => (G.settings?.quality > 1 ? 70 : 48);
 const CAR_MAX = () => (G.settings?.quality > 1 ? 45 : 32);
 const PED_R = 110, CAR_R = 230;
 
+const _o = new THREE.Vector3(), _d = new THREE.Vector3();
 function focus() { return G.player.vehicle ? G.player.vehicle.pos : G.player.pos; }
 
 function freeSpot(x, z, r) { const p = { x, z }; collideCircle(p, r, 0.5); return Math.abs(p.x - x) < 0.01 && Math.abs(p.z - z) < 0.01; }
@@ -53,47 +54,65 @@ export function spawnParked(x, z, heading, type) { let t = type || pickType(); i
 
 // --------------------------------------------------------- wanted system
 G.stats = { kills: 0, crimes: 0, missions: 0 };
+const HEAT = [0, 1, 4, 10, 19, 31]; // heat at the floor of each star level
 G.crime = (level, kind) => {
   // witnesses: any cop nearby or random civilians (most crimes are seen)
   const f = focus();
   const copNear = G.peds.some((p) => p.role === 'cop' && !p.dead && p.pos.distanceTo(f) < 60) || G.vehicles.some((v) => v.type === 'police' && v.driver && v.driver !== G.player && v.pos.distanceTo(f) < 70);
   if (kind === 'carjack' && !copNear && Math.random() < 0.6) return;
-  if (kind === 'assault' && !copNear && Math.random() < 0.5) return;
+  if (kind === 'assault' && !copNear && Math.random() < 0.7) return;
+  if (kind === 'murder' && !copNear && Math.random() < 0.25) return; // nobody saw it
   G.stats.crimes++;
-  G.wantedHeat += level * (copNear ? 1.6 : 1);
-  const target = G.wantedHeat > 18 ? 5 : G.wantedHeat > 11 ? 4 : G.wantedHeat > 6 ? 3 : G.wantedHeat > 2.5 ? 2 : 1;
-  const newW = Math.max(G.wanted, Math.min(5, target));
+  // heat builds slowly: one street killing is 1 star, a spree climbs through 2-3, and 4-5 stars need cops dying or a long rampage
+  G.wantedHeat += level * (copNear ? 1.3 : 0.7);
+  const target = G.wantedHeat > 30 ? 5 : G.wantedHeat > 18 ? 4 : G.wantedHeat > 9 ? 3 : G.wantedHeat > 3.5 ? 2 : 1;
+  // stars only climb past 2 when the police are actually there to see it, and by one star per crime at most
+  const cap = copNear ? 5 : Math.max(2, G.wanted);
+  const newW = Math.max(G.wanted, Math.min(cap, target, G.wanted + 1));
   if (newW > G.wanted) { sfx('wanted'); G.toast?.(newW >= 4 ? '特警出动！' : '警察正在追捕你'); }
   G.wanted = newW; G.wantedCooldown = 0; G.lastSeen = f.clone();
 };
-G.setWanted = (n) => { G.wanted = n; G.wantedHeat = [0, 1, 3, 7, 12, 19][n]; G.wantedCooldown = 0; if (n) G.lastSeen = focus().clone(); };
+G.setWanted = (n) => { G.wanted = n; G.wantedHeat = HEAT[n]; G.wantedCooldown = 0; if (n) G.lastSeen = focus().clone(); };
 
 function updateWanted(dt) {
   if (G.wanted <= 0) return;
   const f = focus();
   // can any police see the player?
-  let seen = false;
-  for (const p of G.peds) if (p.role === 'cop' && !p.dead && p.pos.distanceTo(f) < 50) { seen = true; break; }
-  if (!seen) for (const v of G.vehicles) if (v.type === 'police' && !v.dead && v.driver && v.driver !== G.player && v.pos.distanceTo(f) < 65) { seen = true; break; }
-  if (seen) { G.wantedCooldown = 0; G.lastSeen = f.clone(); G.evading = false; }
+  // police see you only within range AND with a clear line of sight (buildings, tunnels and corners break it)
+  G.sightT = (G.sightT || 0) - dt;
+  if (G.sightT <= 0) {
+    G.sightT = 0.25; let seen = false;
+    const sees = (o, r) => {
+      const dx = f.x - o.x, dz = f.z - o.z, d = Math.hypot(dx, dz); if (d > r) return false; if (d < 6) return true;
+      _o.set(o.x, o.y + 1.5, o.z); _d.set(dx, f.y + 1 - _o.y, dz); const l = _d.length(); _d.divideScalar(l);
+      return raycastWorld(_o, _d, l) >= l - 1.5;
+    };
+    for (const p of G.peds) if (p.role === 'cop' && !p.dead && !p.vehicle && sees(p.pos, 40)) { seen = true; break; }
+    if (!seen) for (const v of G.vehicles) if (v.type === 'police' && !v.dead && v.driver && v.driver !== G.player && sees(v.pos, 55)) { seen = true; break; }
+    if (!seen && G.heli?.mesh.visible && G.heli.locked) seen = true;
+    G.policeSees = seen;
+  }
+  if (G.policeSees) { G.wantedCooldown = 0; G.lastSeen = f.clone(); G.evading = false; }
   else {
     G.wantedCooldown += dt; G.evading = true;
-    if (G.wantedCooldown > 8 + G.wanted * 4) { G.wanted--; G.wantedHeat = [0, 1, 3, 7, 12, 19][G.wanted]; G.wantedCooldown = 0; if (G.wanted === 0) { G.toast?.('摆脱了警察'); G.evading = false; } }
+    // out of sight long enough: lose one star at a time (6 s at 1 star, 14 s at 5)
+    if (G.wantedCooldown > 4 + G.wanted * 2) { G.wanted--; G.wantedHeat = HEAT[G.wanted]; G.wantedCooldown = 0; if (G.wanted === 0) { G.toast?.('摆脱了警察'); G.evading = false; } }
   }
   G.policeTimer = (G.policeTimer || 0) - dt;
   const cars = G.vehicles.filter((v) => v.type === 'police' && v.chasing && !v.dead).length;
   const cops = G.peds.filter((p) => p.role === 'cop' && !p.dead).length;
   if (G.policeTimer <= 0) {
-    G.policeTimer = 6 - G.wanted * 0.8;
-    if (cars < [0, 1, 2, 4, 5, 7][G.wanted]) {
+    G.policeTimer = 7 - G.wanted * 0.8;
+    if (cars < [0, 1, 2, 3, 4, 6][G.wanted]) {
       const v = spawnTraffic(90, 180, 'police');
       if (v) { v.chasing = true; v.mode = 'chase'; v.siren = true; v.ai = {}; if (G.wanted >= 4) v.health = 1500; }
     }
-    if (cops < G.wanted * 3 && !G.player.vehicle) spawnPed(f, 40, 70, { role: 'cop', weapon: G.wanted >= 3 ? 'smg' : 'pistol' });
-    if (cops < G.wanted * 3 && G.wanted >= 4) spawnPed(f, 40, 70, { role: 'cop', weapon: 'rifle' });
+    const sp = G.policeSees || !G.lastSeen ? f : G.lastSeen; // reinforcements arrive where the police think you are
+    if (cops < G.wanted * 2 && !G.player.vehicle) spawnPed(sp, 40, 70, { role: 'cop', weapon: G.wanted >= 3 ? 'smg' : 'pistol' });
+    if (cops < G.wanted * 2 && G.wanted >= 4) spawnPed(sp, 40, 70, { role: 'cop', weapon: 'rifle' });
   }
   // police helicopter at 3+
-  if (G.wanted >= 3) heli(dt, f); else if (G.heli) G.heli.mesh.visible = false;
+  if (G.wanted >= 3) heli(dt, f); else if (G.heli) { G.heli.mesh.visible = false; G.heli.locked = false; G.heli.light.intensity = 0; }
 }
 
 // ------------------------------------------------------------- helicopter
@@ -103,22 +122,36 @@ function heliModel() {
   const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.4, 6, 8).rotateX(Math.PI / 2).translate(0, 0.3, -4.5), body.material);
   const rotor = new THREE.Mesh(new THREE.BoxGeometry(11, 0.06, 0.4), new THREE.MeshStandardMaterial({ color: 0x111111 }));
   rotor.position.y = 1.7;
-  const light = new THREE.SpotLight(0xffffff, 0, 160, 0.22, 0.4, 1); light.position.set(0, -1, 1);
+  const light = new THREE.SpotLight(0xdfe8ff, 0, 140, 0.17, 0.6, 1.2); light.position.set(0, -1, 1);
   g.add(body, tail, rotor, light, light.target);
   return { mesh: g, rotor, light };
 }
 function heli(dt, f) {
   if (!G.heli) { G.heli = heliModel(); G.scene.add(G.heli.mesh); G.heli.mesh.position.set(f.x + 150, 90, f.z); }
   const h = G.heli; h.mesh.visible = true;
-  const a = G.time * 0.3, tx = f.x + Math.cos(a) * 35, tz = f.z + Math.sin(a) * 35;
-  h.mesh.position.x += (tx - h.mesh.position.x) * dt * 0.6; h.mesh.position.z += (tz - h.mesh.position.z) * dt * 0.6;
+  const c = h.locked || !G.lastSeen ? f : G.lastSeen; // circles the player while it has them, the last-seen spot while searching
+  const a = G.time * 0.3, tx = c.x + Math.cos(a) * 35, tz = c.z + Math.sin(a) * 35;
+  // top speed ~24 m/s (86 km/h), so a fast car can outrun it
+  { const mx = (tx - h.mesh.position.x) * 0.6, mz = (tz - h.mesh.position.z) * 0.6, m = Math.hypot(mx, mz), k = m > 24 ? 24 / m : 1; h.mesh.position.x += mx * k * dt; h.mesh.position.z += mz * k * dt; }
   h.mesh.position.y += (Math.max(55, f.y + 25) - h.mesh.position.y) * dt * 0.5; // stays above a player who flies
   h.mesh.lookAt(f.x, h.mesh.position.y, f.z);
   h.rotor.rotation.y += dt * 30;
-  h.light.intensity = G.night > 0.4 ? 800 : 0; h.light.target.position.set(0, -60, 25);
-  h.light.target.position.copy(h.mesh.worldToLocal(new THREE.Vector3(f.x, 0, f.z)));
-  G.wantedCooldown = Math.min(G.wantedCooldown, 4); // helicopter keeps eyes on you, unless under cover
-  if (G.wanted >= 4 && Math.random() < dt * 2) {
+  // the searchlight sweeps toward where you were last seen; it locks on only with a clear view from above
+  const ls = G.lastSeen || f;
+  h.aim = h.aim || new THREE.Vector3(ls.x, 0, ls.z);
+  const sweep = h.locked ? 0 : 9, sx = ls.x + Math.cos(G.time * 0.9) * sweep, sz = ls.z + Math.sin(G.time * 1.3) * sweep;
+  h.aim.x += ((h.locked ? f.x : sx) - h.aim.x) * Math.min(1, dt * (h.locked ? 3 : 0.8)); h.aim.z += ((h.locked ? f.z : sz) - h.aim.z) * Math.min(1, dt * (h.locked ? 3 : 0.8));
+  h.light.intensity = G.night > 0.4 ? 260 : 0;
+  h.light.target.position.copy(h.mesh.worldToLocal(new THREE.Vector3(h.aim.x, 0, h.aim.z)));
+  h.checkT = (h.checkT || 0) - dt;
+  if (h.checkT <= 0) {
+    h.checkT = 0.3;
+    const o = h.mesh.position; _d.set(f.x - o.x, f.y + 1 - o.y, f.z - o.z); const l = _d.length(); _d.divideScalar(l);
+    const clear = raycastWorld(o, _d, l) >= l - 1.5, near = Math.hypot(h.aim.x - f.x, h.aim.z - f.z) < 14;
+    const range = Math.hypot(o.x - f.x, o.z - f.z) < 75; // too far away and the beam can't follow
+    h.locked = clear && range && (near || h.locked);
+  }
+  if (G.wanted >= 4 && h.locked && Math.random() < dt * 2) {
     const o = h.mesh.position.clone(), d = new THREE.Vector3(f.x, f.y + 1, f.z).sub(o).normalize();
     d.x += (Math.random() - 0.5) * 0.06; d.z += (Math.random() - 0.5) * 0.06;
     const fake = { pos: o, heading: 0, vehicle: null };
@@ -164,7 +197,8 @@ export function updatePopulation(dt) {
       else {
         // they can't follow onto the water: a boat (or a swimmer) is shadowed along the riverside road
         const pv = G.player.vehicle, onRiver = Math.abs(f.x) < RIVER && bridgeAt(f.z) === null;
-        steerTo(v, onRiver ? (Math.sign(v.pos.x) || 1) * 100 : f.x, f.z, dt, 1.0);
+        const tgt = G.policeSees || !G.lastSeen ? f : G.lastSeen; // lost sight: head for where they last saw you
+        steerTo(v, onRiver ? (Math.sign(v.pos.x) || 1) * 100 : tgt.x, tgt.z, dt, G.policeSees ? 1.0 : 0.8);
         const d = Math.hypot(f.x - v.pos.x, f.z - v.pos.z);
         // cops leave car when close and player on foot
         if (!pv && d < 14 && v.speed < 3) {
