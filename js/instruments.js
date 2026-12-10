@@ -370,6 +370,7 @@ function rRiser(sr, rnd, dur, cym) {
 
 // ---------------------------------------------------------------- shared buffer cache (AudioBuffers are not tied to a context)
 const CACHE = new Map();
+export const cacheStats = () => { let bytes = 0; for (const b of CACHE.values()) bytes += b.length * b.numberOfChannels * 4; return { buffers: CACHE.size, MB: +(bytes / 1048576).toFixed(1) }; };
 function getBuf(ctx, key, render) {
   const k = ctx.sampleRate + '|' + key;
   let b = CACHE.get(k);
@@ -484,7 +485,7 @@ export function createMixer(ctx, out, o = {}) {
         p.connect(dry);
         if (h) { const s = gain(h); p.connect(s); s.connect(hs); }
         if (r) { const s = gain(r); p.connect(s); s.connect(rs); }
-        if (o.tap) o.tap(name, p); // tests: measure each stem
+        const tap = o.tap || globalThis.__musicTap; if (tap) tap(name, p); // tests: measure each stem
         return (strips[name] = { in: inp, track: (s) => { voices.add(s); s.onended = () => voices.delete(s); } });
       },
       at(t, fn) { if (!dead) events.push([t, fn]); },
@@ -516,8 +517,9 @@ export function createMixer(ctx, out, o = {}) {
   // warm-up group: runs a piece's schedule in idle time with the kit in dry mode, so its notes are rendered before they are needed
   function warm(build) {
     const evs = [], fake = { in: null, track() {} };
-    const G = { kit, strip: () => fake, at: (t, fn) => evs.push(fn), go() {}, auto() {}, fade() {}, stop() {} };
+    const G = { kit, strip: () => fake, at: (t, fn) => evs.push([t, fn]), go() {}, auto() {}, fade() {}, stop() {} };
     build(G);
+    evs.sort((a, b) => a[0] - b[0]); for (let i = 0; i < evs.length; i++) evs[i] = evs[i][1];
     const idle = window.requestIdleCallback || ((f) => setTimeout(() => f({ timeRemaining: () => 12 }), 30));
     const step = (dl) => { const t = performance.now(); while (evs.length && performance.now() - t < Math.min(14, dl.timeRemaining())) { kit.dry = true; try { evs.shift()(); } finally { kit.dry = false; } } if (evs.length) idle(step); };
     idle(step);
@@ -530,14 +532,14 @@ export function createMixer(ctx, out, o = {}) {
 export function band(G) {
   const k = G.kit, st = (n, o) => G.strip(n, o);
   const S = {
-    erhu: st('erhu', { gain: 0.9, hall: 0.32, pan: 0.05 }), dizi: st('dizi', { gain: 0.75, hall: 0.42, pan: -0.12 }),
-    zheng: st('zheng', { gain: 0.8, hall: 0.4, pan: -0.28 }), pipa: st('pipa', { gain: 0.75, hall: 0.3, pan: 0.3 }),
+    erhu: st('erhu', { gain: 1.05, hall: 0.32, pan: 0.05 }), dizi: st('dizi', { gain: 0.75, hall: 0.42, pan: -0.12 }),
+    zheng: st('zheng', { gain: 2.4, hall: 0.4, pan: -0.28 }), pipa: st('pipa', { gain: 2.4, hall: 0.3, pan: 0.3 }),
     keys: st('keys', { gain: 0.7, hall: 0.5, pan: 0.12 }), str: st('str', { gain: 1, hall: 0.45 }), hi: st('hi', { gain: 0.8, hall: 0.55 }),
-    brass: st('brass', { gain: 0.9, hall: 0.38 }), choir: st('choir', { gain: 0.7, hall: 0.65 }),
+    brass: st('brass', { gain: 0.9, hall: 0.38 }), choir: st('choir', { gain: 0.9, hall: 0.65 }),
     spic: st('spic', { gain: 0.55, hall: 0.18, room: 0.25 }), bass: st('bass', { gain: 0.6, hall: 0 }),
     taiko: st('taiko', { gain: 1, hall: 0.22, room: 0.3 }), toms: st('toms', { gain: 0.8, hall: 0.2, room: 0.3, pan: 0.1 }),
-    kit: st('kit', { gain: 0.8, hall: 0.05, room: 0.12 }), hat: st('hat', { gain: 0.35, hall: 0.04, pan: 0.2 }),
-    fx: st('fx', { gain: 0.9, hall: 0.3 }), hit: st('hit', { gain: 1, hall: 0.35, room: 0.2 }),
+    kit: st('kit', { gain: 0.5, hall: 0.05, room: 0.12 }), hat: st('hat', { gain: 0.35, hall: 0.04, pan: 0.2 }),
+    fx: st('fx', { gain: 0.9, hall: 0.3 }), hit: st('hit', { gain: 0.8, hall: 0.35, room: 0.2 }),
   };
   const at = (t, fn) => G.at(t, fn);
   // melody in beats: [[midi, beat, beats, flags, vel]] -> seconds
