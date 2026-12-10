@@ -72,6 +72,9 @@ export function updateHud(dt) {
   if (G.timer != null) { const t = Math.max(0, G.timer); $('timer').textContent = `${Math.floor(t / 60)}:${pad(Math.floor(t % 60))}`; }
   $('crosshair').style.display = (P.aiming && !P.vehicle) || (P.vehicle && G.mouse.right) ? 'block' : 'none';
   $('crosshair').classList.toggle('hit', (G.hitMarker = (G.hitMarker || 0) - dt) > 0);
+  $('crosshair').classList.toggle('kill', (G.killMarker = (G.killMarker || 0) - dt) > 0);
+  if (G.killMarker > 0 && !P.vehicle) $('crosshair').style.display = 'block'; // a kill shows even after letting go of aim
+  drawDamageDirs(dt, P);
   $('stamina').style.width = P.stamina * 100 + '%';
   $('stamina').parentElement.style.opacity = P.stamina < 0.99 ? 1 : 0;
   drawRadar(f);
@@ -85,6 +88,24 @@ export function updateHud(dt) {
     if (!G.mission && gv && Math.hypot(P.pos.x - gv.x, P.pos.z - gv.z) < 12) prompt = `走进黄圈开始任务：<b>${gv.name}</b>`;
   } else if (P.vehicle && P.vehicle.speed > 12) prompt = '';
   $('prompt').innerHTML = prompt; $('prompt').style.display = prompt ? 'block' : 'none';
+}
+
+// red arcs pointing at whoever just hit the player, relative to where the camera faces
+const dmgEls = [];
+function drawDamageDirs(dt, P) {
+  const list = G.dmgDirs, ring = $('dmgring');
+  for (let i = list.length - 1; i >= 0; i--) if ((list[i].t -= dt) <= 0) list.splice(i, 1);
+  while (list.length > 6) list.shift();
+  const f = P.vehicle ? P.vehicle.pos : P.pos;
+  for (let i = 0; i < 6; i++) {
+    let e = dmgEls[i];
+    if (!e) { e = dmgEls[i] = document.createElement('b'); ring.appendChild(e); }
+    const d = list[i];
+    if (!d) { e.style.display = 'none'; continue; }
+    // angle of the shooter seen from the player, measured against the camera's forward direction (clockwise on screen)
+    const a = Math.atan2(d.x - f.x, d.z - f.z), rel = -(a - P.yaw);
+    e.style.display = 'block'; e.style.opacity = Math.min(1, d.t * 1.5); e.style.transform = `rotate(${rel}rad)`;
+  }
 }
 
 function drawRadar(f) {

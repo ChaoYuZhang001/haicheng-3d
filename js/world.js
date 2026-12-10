@@ -93,6 +93,19 @@ export function addCircle(x, z, r, h = 200) {
 }
 export function near(x, z) { return grid.get(key(Math.floor(x / CELL), Math.floor(z / CELL))) || []; }
 
+// low, small boxes (crates, barriers) near a point: things a crouching person can hide behind
+export function lowCover(x, z, r) {
+  const out = new Set();
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const c of grid.get(key(Math.floor(x / CELL) + i, Math.floor(z / CELL) + j)) || []) {
+    if (c.type !== 0 || out.has(c)) continue;
+    if (c.maxX - c.minX > 6 || c.maxZ - c.minZ > 6) continue;
+    const cx = (c.minX + c.maxX) / 2, cz = (c.minZ + c.maxZ) / 2, top = c.h - groundY(cx, cz);
+    if (top < 1.18 || top > 1.4 || Math.hypot(cx - x, cz - z) > r) continue; // hides a crouch (head top 1.17 m), low enough to shoot over standing (gun at 1.45 m)
+    out.add(c);
+  }
+  return [...out];
+}
+
 // push a circle out of colliders. returns normal of last contact or null
 const _n = { x: 0, z: 0 };
 export function collideCircle(p, r, y = 0) {
@@ -123,7 +136,8 @@ export function collideCircle(p, r, y = 0) {
 }
 
 // ray vs world colliders. returns distance or Infinity
-export function raycastWorld(o, d, maxD) {
+// `out` (optional) receives the surface normal (nx, ny, nz) of the nearest hit
+export function raycastWorld(o, d, maxD, out) {
   let best = maxD; const seen = new Set();
   const steps = Math.ceil(maxD / (CELL * 0.5));
   for (let s = 0; s <= steps; s++) {
@@ -136,21 +150,32 @@ export function raycastWorld(o, d, maxD) {
       for (const c of list) {
         if (seen.has(c)) continue; seen.add(c);
         const hit = c.type === 0 ? rayBox(o, d, c) : rayCyl(o, d, c);
-        if (hit < best) best = hit;
+        if (hit < best) {
+          best = hit;
+          if (out) {
+            if (c.type === 1) { const hx = o.x + d.x * hit - c.x, hz = o.z + d.z * hit - c.z, l = Math.hypot(hx, hz) || 1; out.nx = hx / l; out.ny = 0; out.nz = hz / l; }
+            else if (_ax < 0) { out.nx = -d.x; out.ny = -d.y; out.nz = -d.z; }
+            else { out.nx = _ax === 0 ? _sg : 0; out.ny = _ax === 1 ? _sg : 0; out.nz = _ax === 2 ? _sg : 0; }
+          }
+        }
       }
     }
   }
   // ground
-  if (d.y < -1e-4) { const tg = (groundY(o.x, o.z) - o.y) / d.y; if (tg > 0 && tg < best) best = tg; }
+  if (d.y < -1e-4) { const tg = (groundY(o.x, o.z) - o.y) / d.y; if (tg > 0 && tg < best) { best = tg; if (out) { out.nx = 0; out.ny = 1; out.nz = 0; } } }
   return best;
 }
+// axis (0 x, 1 y, 2 z) and sign of the face the last rayBox call entered through (-1 when the ray starts inside)
+let _ax = -1, _sg = 0;
 function rayBox(o, d, c) {
-  let tmin = 0, tmax = Infinity;
+  let tmin = 0, tmax = Infinity; _ax = -1;
   const ax = [[o.x, d.x, c.minX, c.maxX], [o.y, d.y, c.y0, c.h], [o.z, d.z, c.minZ, c.maxZ]];
-  for (const [oo, dd, lo, hi] of ax) {
+  for (let i = 0; i < 3; i++) {
+    const [oo, dd, lo, hi] = ax[i];
     if (Math.abs(dd) < 1e-9) { if (oo < lo || oo > hi) return Infinity; continue; }
     let t1 = (lo - oo) / dd, t2 = (hi - oo) / dd; if (t1 > t2) [t1, t2] = [t2, t1];
-    tmin = Math.max(tmin, t1); tmax = Math.min(tmax, t2); if (tmin > tmax) return Infinity;
+    if (t1 > tmin) { tmin = t1; _ax = i; _sg = dd > 0 ? -1 : 1; }
+    tmax = Math.min(tmax, t2); if (tmin > tmax) return Infinity;
   }
   return tmin;
 }
@@ -373,7 +398,7 @@ function arena(lot) {
   building('metal', lot.x0 + 10, lot.cz, 16, lot.d * 0.7, 9);
   building('brick', lot.x0 + 18 + lot.w * 0.15, lot.z0 + 7, lot.w * 0.3, 10, 7);
   for (let k = 0; k < 14; k++) {
-    const x = lot.cx + rr(-lot.w * 0.3, lot.w * 0.4), z = lot.cz + rr(-lot.d * 0.25, lot.d * 0.4), s = rr(1.2, 2.2), d = s * rr(1, 2.5), h = rr(1.1, 2);
+    const x = lot.cx + rr(-lot.w * 0.3, lot.w * 0.4), z = lot.cz + rr(-lot.d * 0.25, lot.d * 0.4), s = rr(1.2, 2.2), d = s * rr(1, 2.5), h0 = rr(1.1, 2), h = k % 2 ? h0 : 1.2 + (h0 - 1.1) * 0.15; // every other crate is a chest-high barrier (1.2-1.34 m) for cover
     bld(rand() < 0.5 ? 'metal' : 'brick').box(x, z, s, d, CURB, h, [4, 4]);
     addBox(x - s / 2, x + s / 2, z - d / 2, z + d / 2, CURB + h);
   }

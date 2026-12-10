@@ -95,6 +95,13 @@ export function sfx(name, vol = 1, pos = null) {
     case 'reload': noise(0.05, 2500, 5, 0.3 * vol, 'bandpass'); setTimeout(() => noise(0.06, 1800, 5, 0.35 * vol, 'bandpass'), 400); break;
     case 'step': noise(0.05, 300, 1, 0.05 * vol); break;
     case 'checkpoint': tone(1200, 0.15, 0.25 * vol, 'sine'); break;
+    // combat feedback
+    case 'whiz': noise(0.16, 2600 + Math.random() * 1500, 4, 0.55 * vol, 'bandpass'); tone(1800 + Math.random() * 900, 0.12, 0.05 * vol, 'sine', -1200); break;
+    case 'ric': tone(2400 + Math.random() * 1600, 0.35, 0.08 * vol, 'sine', -900 - Math.random() * 600); noise(0.05, 4000, 2, 0.2 * vol, 'highpass'); break;
+    case 'impact': noise(0.07, 650, 1.4, 0.5 * vol, 'bandpass'); tone(110, 0.08, 0.3 * vol, 'sine', -50); break;
+    case 'hitmark': tone(1900, 0.045, 0.1 * vol, 'square'); break;
+    case 'headshot': tone(2600, 0.05, 0.12 * vol, 'square'); noise(0.06, 5200, 3, 0.25 * vol, 'bandpass'); break;
+    case 'kill': tone(1300, 0.07, 0.13 * vol, 'triangle'); setTimeout(() => tone(1950, 0.12, 0.12 * vol, 'triangle'), 55); break;
   }
 }
 

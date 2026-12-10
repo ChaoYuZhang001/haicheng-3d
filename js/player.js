@@ -14,7 +14,13 @@ export class Player extends Character {
     this.sprintT = 0; this.stamina = 1; this.enterT = 0; this.wantedLastSeen = new THREE.Vector3();
     this.camPos = new THREE.Vector3(); this.camLook = new THREE.Vector3(); this.firstFrame = true;
     this.onDeath = () => G.onPlayerDeath?.();
-    this.onDamage = () => { this.sinceHurt = 0; G.hurtFlash = 0.35; };
+    this.onDamage = (n, from) => {
+      this.sinceHurt = 0; G.hurtFlash = Math.min(0.6, 0.25 + n / 60);
+      // remember where the shot came from for the on-screen damage indicator
+      const src = from?.pos && from !== this ? (from.vehicle ? from.vehicle.pos : from.pos) : null;
+      if (src) G.dmgDirs.push({ x: src.x, z: src.z, t: 1.2 });
+      G.shake = Math.max(G.shake || 0, Math.min(0.5, n / 40));
+    };
   }
   give(w, ammo) {
     if (!this.inv.includes(w)) this.inv.push(w);
@@ -42,7 +48,7 @@ export class Player extends Character {
     this.yaw -= M.dx * sens; this.pitch = clamp(this.pitch + M.dy * sens, -0.6, 1.2);
     if (M.dx || M.dy) this.lookT = 0; else this.lookT = (this.lookT || 0) + dt;
     M.dx = M.dy = 0;
-    if (this.dead) { this.deadT += dt; this.physics(dt); this.sync(dt); return; }
+    if (this.dead) { this.deadT += dt; this.physics(dt); this.deadSlide(dt); this.sync(dt); return; }
     this.tickWeapon(dt);
     this.sinceHurt = (this.sinceHurt || 0) + dt;
     if (this.sinceHurt > 5 && this.health < 60) this.health = Math.min(60, this.health + dt * 2.5);
@@ -53,17 +59,19 @@ export class Player extends Character {
     if (K.KeyW) iz += 1; if (K.KeyS) iz -= 1; if (K.KeyA) ix += 1; if (K.KeyD) ix -= 1;
     const len = Math.hypot(ix, iz);
     const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
+    if (K.KeyC) { K.KeyC = false; this.crouch = !this.crouch; }
     const sprint = K.ShiftLeft && this.stamina > 0.05 && !this.aiming;
+    if (sprint && len) this.crouch = false;
     this.stamina = clamp(this.stamina + (sprint && len ? -0.12 : 0.2) * dt, 0, 1);
     this.aiming = M.right || (M.down && this.weapon !== 'fist');
-    const speed = this.swimming ? 2.2 : this.aiming ? 2.4 : sprint ? 7.5 : 4.2;
+    const speed = this.swimming ? 2.2 : this.crouch ? (this.aiming ? 1.6 : 2.1) : this.aiming ? 2.4 : sprint ? 7.5 : 4.2;
     if (len) {
       const dx = (fx * iz + fz * ix) / len, dz = (fz * iz - fx * ix) / len;
       this.move(dx, dz, speed, dt);
       if (!this.aiming) this.heading += angDiff(this.heading, Math.atan2(dx, dz)) * Math.min(1, dt * 12);
     } else this.move(0, 0, 0, dt);
     if (this.aiming) this.heading += angDiff(this.heading, this.yaw) * Math.min(1, dt * 20);
-    if (K.Space && this.onGround && !this.swimming) { this.vy = 6.2; K.Space = false; }
+    if (K.Space && this.onGround && !this.swimming) { if (this.crouch) this.crouch = false; else this.vy = 6.2; K.Space = false; }
     this.physics(dt);
     if (this.swimming) { this.stamina -= dt * 0.03; }
     // fire
@@ -112,7 +120,7 @@ export class Player extends Character {
   }
   exitVehicle() {
     const v = this.vehicle; if (!v) return;
-    const bail = v.speed > 9;
+    const bail = v.speed > 9; this.crouch = false;
     v.driver = null; v.mode = 'free'; this.vehicle = null;
     const side = new THREE.Vector3(-Math.cos(v.heading), 0, Math.sin(v.heading));
     this.pos.copy(v.pos).addScaledVector(side, v.t.W / 2 + 0.7); this.pos.y = groundY(this.pos.x, this.pos.z) + 0.1;
@@ -163,7 +171,8 @@ export class Player extends Character {
         this.pitch += (0.18 - this.pitch) * Math.min(1, dt * 1.5);
       }
     } else {
-      target = this.pos.clone().add(new THREE.Vector3(0, this.swimming ? 0.6 : 1.55, 0));
+      this.camH = lerp(this.camH ?? 1.55, this.swimming ? 0.6 : this.crouch && !this.aiming ? 1.05 : this.crouch ? 1.25 : 1.55, Math.min(1, dt * 10));
+      target = this.pos.clone().add(new THREE.Vector3(0, this.camH, 0));
       dist = this.aiming ? 2.6 : this.camDist; height = 0.25;
     }
     const sh = this.aiming && !v ? 0.75 : 0; // over-shoulder offset
@@ -184,7 +193,7 @@ export class Player extends Character {
     cam.lookAt(this.camLook);
     if (G.shake > 0) { cam.position.x += (Math.random() - 0.5) * G.shake * 0.3; cam.position.y += (Math.random() - 0.5) * G.shake * 0.3; G.shake = Math.max(0, G.shake - dt * 2.5); }
     if (G.recoil > 0) { this.pitch -= G.recoil * 0.25; G.recoil *= Math.exp(-dt * 12); }
-    const fov = v ? 62 + Math.min(v.speed * 0.25, 14) : this.aiming ? 50 : 62;
+    const fov = v ? 62 + Math.min(v.speed * 0.25, 14) : this.aiming ? (this.weapon === 'rifle' ? 42 : 50) : 62;
     cam.fov = lerp(cam.fov, fov, Math.min(1, dt * 5)); cam.updateProjectionMatrix();
   }
 }

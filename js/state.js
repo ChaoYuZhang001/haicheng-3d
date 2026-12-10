@@ -7,6 +7,7 @@ export const G = {
   keys: {}, mouse: { dx: 0, dy: 0, down: false, right: false },
   money: 500, wanted: 0, wantedHeat: 0, wantedCooldown: 0,
   paused: true, started: false, mission: null, flags: {},
+  dmgDirs: [], // recent hits on the player: { x, z, t } world position of the shooter, seconds left
 };
 
 let seed = 20261210;

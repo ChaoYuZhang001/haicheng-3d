@@ -122,7 +122,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyE') G.player.cycle(1);
   if (e.code === 'KeyT' && G.player.vehicle) G.toast(`电台：${nextStation()}`);
   if (/^Digit[1-5]$/.test(e.code)) { const w = ['fist', 'pistol', 'smg', 'shotgun', 'rifle'][+e.code[5] - 1]; if (G.player.inv.includes(w)) G.player.setWeapon(w); }
-  if (e.code === 'KeyC' && G.player.vehicle) { G.player.yaw = G.player.vehicle.heading; }
+  if (e.code === 'KeyC' && G.player.vehicle) { G.player.yaw = G.player.vehicle.heading; G.keys.KeyC = false; } // in a car C recentres the camera; on foot it toggles crouch
 });
 addEventListener('keyup', (e) => { G.keys[e.code] = false; });
 addEventListener('mousemove', (e) => { if (document.pointerLockElement && !G.paused) { G.mouse.dx += e.movementX; G.mouse.dy += e.movementY; } });

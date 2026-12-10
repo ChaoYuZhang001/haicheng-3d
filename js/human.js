@@ -77,33 +77,62 @@ export function attachGun(h, type) {
   h.aR.el.add(g); h.gun = g;
 }
 
-// pose: speed (m/s), aiming bool, dt
+// a hit: dirLocal = bullet travel direction in the body's frame (x right, z forward), k = strength 0..1
+export function flinch(h, lx, lz, k = 1) { h.fl = Math.min(1.4, (h.fl || 0) + k); h.flx = lx; h.flz = lz; }
+// which way to fall: bullet travelling backwards through the body (shot from the front) -> fall on the back
+export function setDeathPose(h, lx, lz) { h.fall = lz > 0 ? 1 : -1; h.fallSide = Math.max(-0.6, Math.min(0.6, -lx * 0.8)) + (Math.random() - 0.5) * 0.3; h.deadT = 0; }
+
+const L_ = THREE.MathUtils.lerp;
+// pose: speed (m/s), aiming bool, dt; state: walk | punch | sit | crouch | dead
 export function animateHuman(h, speed, dt, aiming = false, state = 'walk') {
   if (state === 'dead') {
-    h.body.rotation.x = THREE.MathUtils.lerp(h.body.rotation.x, -Math.PI / 2, Math.min(1, dt * 6));
-    h.body.position.y = THREE.MathUtils.lerp(h.body.position.y, 0.15, Math.min(1, dt * 6));
+    // knees buckle first, then the body tips over in the direction it was hit
+    h.deadT = (h.deadT || 0) + dt;
+    const k = Math.min(1, dt * 7), fall = h.fall || -1, t = h.deadT;
+    const tip = t < 0.12 ? 0.15 : 1;
+    h.body.rotation.x = L_(h.body.rotation.x, fall * Math.PI / 2 * tip, Math.min(1, dt * (t < 0.12 ? 10 : 5.5)));
+    h.body.rotation.z = L_(h.body.rotation.z, h.fallSide || 0, k);
+    h.body.position.y = L_(h.body.position.y, t < 0.12 ? 0.7 : 0.17, Math.min(1, dt * (t < 0.12 ? 14 : 6)));
+    h.torso.rotation.set(0, 0, 0); h.neck.rotation.x = L_(h.neck.rotation.x, -fall * 0.3, k);
+    const bend = t < 0.2 ? 1.1 : 0.15;
+    for (const l of [h.lL, h.lR]) { l.hp.rotation.x = L_(l.hp.rotation.x, fall > 0 ? -0.2 : 0.25, k); l.kn.rotation.x = L_(l.kn.rotation.x, bend, k); }
+    h.aL.sh.rotation.x = L_(h.aL.sh.rotation.x, -fall * 2.4, k); h.aR.sh.rotation.x = L_(h.aR.sh.rotation.x, -fall * 2.1, k);
+    h.aL.sh.rotation.z = L_(h.aL.sh.rotation.z, -0.6, k); h.aR.sh.rotation.z = L_(h.aR.sh.rotation.z, 0.7, k);
+    h.aL.el.rotation.x = L_(h.aL.el.rotation.x, -0.3, k); h.aR.el.rotation.x = L_(h.aR.el.rotation.x, -0.5, k);
     return;
   }
+  h.deadT = 0; h.body.rotation.z = 0;
   if (state === 'sit') {
     h.lL.hp.rotation.x = h.lR.hp.rotation.x = -1.45; h.lL.kn.rotation.x = h.lR.kn.rotation.x = 1.4;
     h.aL.sh.rotation.x = h.aR.sh.rotation.x = -0.9; h.aL.el.rotation.x = h.aR.el.rotation.x = -0.4;
     h.body.position.y = 0.55; h.body.rotation.x = 0; return;
   }
   h.body.rotation.x = 0;
+  const crouch = state === 'crouch';
+  // smooth crouch blend so standing up to peek reads as a motion
+  h.cr = L_(h.cr || 0, crouch ? 1 : 0, Math.min(1, dt * 10));
   const run = Math.min(speed / 6, 1.4);
   h.phase += dt * (speed > 0.2 ? 2.2 + speed * 1.15 : 0);
   const s = Math.sin(h.phase), c = Math.cos(h.phase);
-  const amp = speed > 0.2 ? 0.35 + run * 0.45 : 0;
-  h.lL.hp.rotation.x = s * amp; h.lR.hp.rotation.x = -s * amp;
-  h.lL.kn.rotation.x = Math.max(0, -c) * amp * 1.6 + 0.05; h.lR.kn.rotation.x = Math.max(0, c) * amp * 1.6 + 0.05;
-  h.body.position.y = 0.95 + Math.abs(c) * 0.04 * run;
-  h.torso.rotation.x = run * 0.12;
+  const amp = (speed > 0.2 ? 0.35 + run * 0.45 : 0) * (1 - h.cr * 0.55);
+  h.lL.hp.rotation.x = s * amp - h.cr * 1.1; h.lR.hp.rotation.x = -s * amp - h.cr * 1.1;
+  h.lL.kn.rotation.x = Math.max(0, -c) * amp * 1.6 + 0.05 + h.cr * 1.65; h.lR.kn.rotation.x = Math.max(0, c) * amp * 1.6 + 0.05 + h.cr * 1.65;
+  h.body.position.y = 0.95 + Math.abs(c) * 0.04 * run - h.cr * 0.36;
+  h.torso.rotation.x = run * 0.12 + h.cr * 0.28; h.torso.rotation.z = 0; h.neck.rotation.x = -h.cr * 0.25; h.neck.rotation.z = 0;
   if (aiming) {
-    h.aR.sh.rotation.set(-Math.PI / 2 + 0.05, 0, 0); h.aR.el.rotation.x = 0;
-    h.aL.sh.rotation.set(-Math.PI / 2 + 0.15, 0, 0.5); h.aL.el.rotation.x = -0.4;
+    h.aR.sh.rotation.set(-Math.PI / 2 + 0.05 + h.cr * 0.28, 0, 0); h.aR.el.rotation.x = 0;
+    h.aL.sh.rotation.set(-Math.PI / 2 + 0.15 + h.cr * 0.28, 0, 0.5); h.aL.el.rotation.x = -0.4;
   } else {
     h.aL.sh.rotation.set(-s * amp * 0.9, 0, -0.08); h.aR.sh.rotation.set(s * amp * 0.9, 0, 0.08);
     h.aL.el.rotation.x = -0.25 - run * 0.9; h.aR.el.rotation.x = -0.25 - run * 0.9;
   }
   if (state === 'punch') { h.aR.sh.rotation.set(-Math.PI / 2, 0, 0); h.aR.el.rotation.x = 0; }
+  // hit flinch: the torso and head snap along the bullet, the arms jerk, then everything settles
+  if (h.fl > 0.01) {
+    const f = h.fl;
+    h.torso.rotation.x += h.flz * f * 0.45; h.torso.rotation.z -= h.flx * f * 0.4;
+    h.neck.rotation.x += h.flz * f * 0.5; h.neck.rotation.z -= h.flx * f * 0.4;
+    h.aL.sh.rotation.x -= f * 0.35; h.aR.sh.rotation.x -= f * 0.25 * (aiming ? 0.4 : 1);
+    h.fl *= Math.exp(-dt * 7);
+  }
 }

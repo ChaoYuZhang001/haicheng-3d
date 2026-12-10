@@ -1,17 +1,18 @@
 // Characters (player, pedestrians, police on foot), weapons and combat
 import * as THREE from 'three';
 import { G, clamp, angDiff, rpick, dist2 } from './state.js';
-import { collideCircle, groundY, raycastWorld, blocks, CURB, RIVER, WATER_Y } from './world.js';
-import { makeHuman, animateHuman, attachGun } from './human.js';
+import { collideCircle, groundY, raycastWorld, lowCover, blocks, CURB, RIVER, WATER_Y } from './world.js';
+import { makeHuman, animateHuman, attachGun, flinch, setDeathPose } from './human.js';
 import { sfx } from './audio.js';
 import { addPickup } from './fx.js';
 
 export const WEAPONS = {
   fist:    { name: '拳头', dmg: 12, rate: 0.45, range: 1.8, spread: 0, mag: 0, melee: true },
-  pistol:  { name: '手枪', dmg: 26, rate: 0.28, range: 120, spread: 0.012, mag: 12, reload: 1.2, sfx: 'pistol' },
-  smg:     { name: '冲锋枪', dmg: 16, rate: 0.08, range: 90, spread: 0.035, mag: 30, reload: 1.6, sfx: 'smg', auto: true },
-  shotgun: { name: '霰弹枪', dmg: 14, rate: 0.85, range: 40, spread: 0.08, mag: 6, reload: 2.2, sfx: 'shotgun', pellets: 8 },
-  rifle:   { name: '步枪', dmg: 34, rate: 0.12, range: 200, spread: 0.018, mag: 30, reload: 1.9, sfx: 'rifle', auto: true },
+  // kick = camera recoil per shot
+  pistol:  { name: '手枪', dmg: 26, rate: 0.28, range: 120, spread: 0.012, mag: 12, reload: 1.2, sfx: 'pistol', kick: 0.035 },
+  smg:     { name: '冲锋枪', dmg: 16, rate: 0.08, range: 90, spread: 0.035, mag: 30, reload: 1.6, sfx: 'smg', auto: true, kick: 0.012 },
+  shotgun: { name: '霰弹枪', dmg: 14, rate: 0.85, range: 40, spread: 0.08, mag: 6, reload: 2.2, sfx: 'shotgun', pellets: 8, kick: 0.08 },
+  rifle:   { name: '步枪', dmg: 34, rate: 0.12, range: 200, spread: 0.018, mag: 30, reload: 1.9, sfx: 'rifle', auto: true, kick: 0.02 },
 };
 
 export class Character {
@@ -100,21 +101,55 @@ export class Character {
   sync(dt) {
     this.mesh.position.copy(this.pos);
     this.mesh.rotation.y = this.heading;
-    animateHuman(this.h, this.dead ? 0 : this.speed, dt, this.aiming && this.weapon !== 'fist', this.dead ? 'dead' : this.punchT > 0 ? 'punch' : this.state === 'sit' ? 'sit' : 'walk');
+    animateHuman(this.h, this.dead ? 0 : this.speed, dt, this.aiming && this.weapon !== 'fist', this.dead ? 'dead' : this.punchT > 0 ? 'punch' : this.state === 'sit' ? 'sit' : this.crouched() ? 'crouch' : 'walk');
     if (this.swimming && !this.dead) { this.h.body.rotation.x = -1.2; this.h.body.position.y = 0.5; }
   }
+  // crouching (and not popping up to shoot): lower pose, smaller target
+  crouched() { return !!this.crouch && !this.aiming && !this.swimming && !this.vehicle; }
   damage(n, from, dir) {
     if (this.dead || this.god) return;
     if (this.armor > 0) { const a = Math.min(this.armor, n * 0.7); this.armor -= a; n -= a; }
     this.health -= n;
-    if (dir) G.fx.blood(this.pos.clone().add(new THREE.Vector3(0, 1.2, 0)), dir);
+    if (dir) {
+      G.fx.blood(this.pos.clone().add(new THREE.Vector3(0, this.crouched() ? 0.8 : 1.2, 0)), dir);
+      // bullet direction in the body's frame (x right, z forward)
+      const c = Math.cos(this.heading), s = Math.sin(this.heading);
+      this.hitLx = dir.x * c - dir.z * s; this.hitLz = dir.x * s + dir.z * c; this.hitDir = dir;
+      flinch(this.h, this.hitLx, this.hitLz, Math.min(1, 0.35 + n / 40));
+      // NPCs stagger: a short stumble along the hit, and they can't shoot back during it
+      // (at most once every 1.2 s, so a steady stream of fire doesn't pin them forever; the flinch above still shows every hit)
+      if (this !== G.player && G.time - (this.lastStag ?? -9) > 1.2) {
+        this.lastStag = G.time;
+        const st = Math.min(0.5, 0.12 + n / 90);
+        this.stagT = Math.max(this.stagT || 0, st); this.cool = Math.max(this.cool, st);
+        this.vel.multiplyScalar(0.3).addScaledVector(dir, Math.min(2.5, n / 18)); this.vel.y = 0;
+      }
+    }
+    this.lastHitN = n;
     this.onDamage?.(n, from);
     if (this.health <= 0) this.kill(from);
   }
   kill(from) {
     if (this.dead) return;
-    this.dead = true; this.health = 0; this.deadT = 0; this.vel.set(0, 0, 0);
+    this.dead = true; this.health = 0; this.deadT = 0;
+    const d = this.hitDir;
+    setDeathPose(this.h, this.hitLx ?? 0, this.hitLz ?? -1);
+    // a hard hit carries the body a little way along the shot
+    this.slide = d ? new THREE.Vector3(d.x, 0, d.z).normalize().multiplyScalar(Math.min(4.5, 0.8 + (this.lastHitN || 0) / 18)) : null;
+    this.vel.set(0, 0, 0); this.crouch = false;
+    if (this.mesh.visible && !this.swimming) {
+      // where the torso will come to rest: the slide's end point, plus half a body length in the fall direction
+      const f = this.h.fall || -1, hx = Math.sin(this.heading) * f * 0.55, hz = Math.cos(this.heading) * f * 0.55;
+      const sl = this.slide ? this.slide.clone().multiplyScalar(1 / 5) : new THREE.Vector3();
+      G.fx.bloodPool?.({ x: this.pos.x + sl.x + hx, y: this.pos.y, z: this.pos.z + sl.z + hz });
+    }
     this.onDeath?.(from);
+  }
+  deadSlide(dt) {
+    if (!this.slide || this.slide.lengthSq() < 0.01) return;
+    this.pos.addScaledVector(this.slide, dt); this.slide.multiplyScalar(Math.exp(-dt * 5));
+    collideCircle(this.pos, this.radius, this.pos.y);
+    const gy = groundY(this.pos.x, this.pos.z); if (Math.abs(gy - this.pos.y) < 0.6) this.pos.y = gy;
   }
   remove() {
     G.scene.remove(this.mesh);
@@ -143,13 +178,14 @@ export class Character {
     sfx(w.sfx, this === G.player ? 0.8 : 0.6, this === G.player ? null : this.pos);
     const o = origin || this.pos.clone().add(new THREE.Vector3(Math.sin(this.heading) * 0.6, 1.45, Math.cos(this.heading) * 0.6));
     G.fx.flash(o, 6, 0xffbb66, 0.05);
-    G.fx.emit(o, { x: dir.x * 2, y: dir.y * 2, z: dir.z * 2 }, [1, 0.8, 0.4], 1, 0.5, 0.05);
+    G.fx.muzzle(o, dir, w.pellets ? 1.4 : w.auto ? 0.9 : 1);
+    if (this === G.player) G.fx.casing(o, this.heading);
     const n = w.pellets || 1, spread = w.spread * (this === G.player ? (this.speed > 1 ? 1.6 : 1) : 1.5);
     for (let k = 0; k < n; k++) {
       const d = dir.clone().add(new THREE.Vector3((Math.random() - 0.5) * spread * 2, (Math.random() - 0.5) * spread * 2, (Math.random() - 0.5) * spread * 2)).normalize();
       shoot(this, o, d, w);
     }
-    if (this === G.player) { G.noise = 1; G.recoil = (G.recoil || 0) + (w.pellets ? 0.06 : 0.015); }
+    if (this === G.player) { G.noise = 1; G.recoil = (G.recoil || 0) + (w.kick ?? 0.015); G.shake = Math.max(G.shake || 0, w.pellets ? 0.35 : w.kick > 0.03 ? 0.15 : 0.05); }
     if (this.clip[this.weapon] <= 0 && this.ammo[this.weapon] > 0) this.startReload();
     return true;
   }
@@ -165,19 +201,22 @@ export class Character {
 }
 
 // hitscan
-const _tmp = new THREE.Vector3();
+const _tmp = new THREE.Vector3(), _n = { nx: 0, ny: 1, nz: 0 };
+const STAND = [0.45, 1.05, 1.5], CROUCH = [0.35, 0.68, 0.95];
+let lastWhiz = 0;
 function shoot(shooter, o, d, w) {
-  let best = raycastWorld(o, d, w.range), hitC = null, hitV = null;
+  let best = raycastWorld(o, d, w.range, _n), hitC = null, hitV = null, worldN = { ..._n };
   const cands = [...G.peds, G.player];
   for (const c of cands) {
-    if (c === shooter || c.dead || (c.vehicle && c !== G.player)) continue;
-    if (c.vehicle) continue;
-    // capsule approx: sphere at chest + sphere at legs
-    for (const hy of [0.45, 1.05, 1.5]) {
+    if (c === shooter || c.dead || c.vehicle) continue;
+    // capsule approx: legs, chest, head (lower when crouching)
+    const hs = c.crouched() ? CROUCH : STAND;
+    for (let i = 0; i < 3; i++) {
+      const hy = hs[i];
       _tmp.set(c.pos.x, c.pos.y + hy, c.pos.z).sub(o);
       const t = _tmp.dot(d); if (t < 0 || t > best) continue;
-      const perp2 = _tmp.lengthSq() - t * t, r = hy === 1.5 ? 0.22 : 0.33;
-      if (perp2 < r * r) { best = t; hitC = c; hitV = null; c._head = hy === 1.5; }
+      const perp2 = _tmp.lengthSq() - t * t, r = i === 2 ? 0.22 : 0.33;
+      if (perp2 < r * r) { best = t; hitC = c; hitV = null; c._head = i === 2; }
     }
   }
   for (const v of G.vehicles) {
@@ -193,14 +232,33 @@ function shoot(shooter, o, d, w) {
   }
   const end = o.clone().addScaledVector(d, best);
   G.fx.tracer(o, end);
+  const byPlayer = shooter === G.player, P = G.player;
+  // enemy rounds that pass close to the player crack past their head
+  if (!byPlayer && hitC !== P && !P.vehicle && !P.dead) {
+    _tmp.set(P.pos.x, P.pos.y + 1.3, P.pos.z).sub(o);
+    const t = _tmp.dot(d);
+    if (t > 2 && t < best + 1) {
+      const miss = Math.sqrt(Math.max(0, _tmp.lengthSq() - t * t));
+      if (miss < 1.8 && G.time - lastWhiz > 0.09) { lastWhiz = G.time; sfx('whiz', 1 - miss / 2.2); G.shake = Math.max(G.shake || 0, 0.08); }
+    }
+  }
   if (hitC) {
-    const npcVsPlayer = hitC === G.player && shooter !== G.player;
-    hitC.damage(w.dmg * (hitC._head && !npcVsPlayer ? 2.5 : 1) * (npcVsPlayer ? 0.4 : 1), shooter, d);
-    if (shooter === G.player) G.hitMarker = 0.15;
+    const npcVsPlayer = hitC === P && !byPlayer, head = hitC._head && !npcVsPlayer;
+    const wasAlive = !hitC.dead;
+    hitC.damage(w.dmg * (head ? 2.5 : 1) * (npcVsPlayer ? 0.34 : 1), shooter, d);
+    sfx('impact', byPlayer ? 0.5 : 0.35, end);
+    if (byPlayer) {
+      G.hitMarker = 0.15;
+      if (head) sfx('headshot', 0.8); else sfx('hitmark', 0.5);
+      if (wasAlive && hitC.dead) { G.killMarker = 0.45; sfx('kill', 0.6); }
+    }
   } else if (hitV) {
     hitV.damage(w.dmg * 0.9, shooter); G.fx.sparks(end); sfx('hit', 0.4, end);
-    if (shooter === G.player) { G.hitMarker = 0.1; if (hitV.driver && hitV.driver !== G.player && Math.random() < 0.08) hitV.driver.damage(w.dmg, shooter, d); }
-  } else if (best < w.range) { G.fx.sparks(end); G.fx.smoke(end, 0.6); }
+    if (byPlayer) { G.hitMarker = 0.1; if (hitV.driver && hitV.driver !== P && Math.random() < 0.08) hitV.driver.damage(w.dmg, shooter, d); }
+  } else if (best < w.range) {
+    G.fx.impact(end, worldN);
+    if (Math.random() < (byPlayer ? 0.22 : 0.12)) sfx('ric', 0.35, end);
+  }
 }
 function rayOBB(o, d, v) {
   const c = Math.cos(-v.heading), s = Math.sin(-v.heading);
@@ -228,8 +286,12 @@ export class Ped extends Character {
         if (this.role === 'civ' || this.role === 'gang') G.crime?.(1, 'assault');
         if (this.role === 'cop') G.crime?.(2, 'cop');
       }
-      if (this.role === 'cop' || this.role === 'gang' || this.aggressive) { this.mood = 'fight'; this.target = from; }
-      else { this.mood = 'flee'; this.fleeFrom = from; this.say(rpick(SPEECH)); }
+      if (this.role === 'cop' || this.role === 'gang' || this.aggressive) {
+        // crossfire from an ally (another mission enemy, or a cop hitting a cop) doesn't change who they fight
+        const ally = from?.role && (from.missionEnemy && this.missionEnemy || from.role === this.role && this.role === 'cop');
+        if (from && !ally) { this.mood = 'fight'; this.target = from; }
+        if (this.cover && this.peeking) { this.peeking = false; this.peekT = 1 + Math.random(); } // hit while peeking: duck
+      } else if (from) { this.mood = 'flee'; this.fleeFrom = from; this.say(rpick(SPEECH)); }
     };
     this.onDeath = (from) => {
       if (from === G.player) {
@@ -243,11 +305,12 @@ export class Ped extends Character {
   }
   say(txt) { if (this.pos.distanceTo(G.player.pos) < 25) G.bubble?.(this, txt); }
   think(dt) {
-    if (this.dead) { this.deadT += dt; return; }
+    if (this.dead) { this.deadT += dt; this.deadSlide(dt); return; }
     this.tickWeapon(dt);
     if (this.vehicle) return;
     const P = G.player, pp = P.vehicle ? P.vehicle.pos : P.pos;
     this.aiming = false;
+    if (this.stagT > 0) { this.stagT -= dt; this.vel.multiplyScalar(Math.exp(-dt * 5)); this.physics(dt); return; }
     // react to gunshots / player with gun aimed
     if (this.mood === 'walk' && G.noise > 0 && this.pos.distanceTo(pp) < 45 && this.role === 'civ') { this.mood = 'flee'; this.fleeFrom = P; if (Math.random() < 0.3) this.say(rpick(SPEECH)); }
     if (this.role === 'cop' && G.wanted > 0 && this.mood !== 'fight') { this.mood = 'fight'; this.target = P; }
@@ -278,23 +341,31 @@ export class Ped extends Character {
   }
   fight(dt) {
     const T = this.target;
-    if (!T || T.dead) { this.mood = 'walk'; return; }
+    if (!T || T.dead) { this.mood = 'walk'; this.leaveCover(); return; }
     const tp = T.vehicle ? T.vehicle.pos : T.pos;
     const dx = tp.x - this.pos.x, dz = tp.z - this.pos.z, d = Math.hypot(dx, dz) || 1;
     this.heading += angDiff(this.heading, Math.atan2(dx, dz)) * Math.min(1, dt * 8);
     const w = WEAPONS[this.weapon];
-    const want = w.melee ? 1.2 : this.role === 'cop' ? 14 : 10;
+    const aimH = T.vehicle ? 0.9 : T.crouched?.() ? 0.75 : 1.1;
     this.losT = (this.losT || 0) - dt;
-    if (this.losT <= 0) { this.losT = 0.3 + Math.random() * 0.2; this.hasLos = w.melee || this.los(tp); }
-    if (d > want + 2 || !this.hasLos) this.nav(dx / d, dz / d, d > 30 ? 5.5 : 4, dt);
-    else { this.vel.multiplyScalar(0.8); if (Math.random() < 0.01) this.strafe = (Math.random() - 0.5) * 2; if (this.strafe) this.move(-dz / d * this.strafe, dx / d * this.strafe, 1.5, dt); }
-    if (d < (w.melee ? 1.9 : w.range * 0.6) && this.hasLos) {
-      this.aiming = !w.melee;
+    if (this.losT <= 0) { this.losT = 0.3 + Math.random() * 0.2; this.hasLos = w.melee || this.los(tp, aimH); }
+    this.noLosT = this.hasLos ? 0 : (this.noLosT || 0) + dt;
+    let shooting;
+    if (!w.melee && !T.vehicle && this.takeCover(dt, tp, w)) shooting = this.peeking && this.reloadT <= 0;
+    else {
+      this.crouch = false;
+      const want = w.melee ? 1.2 : this.role === 'cop' ? 14 : 10;
+      if (d > want + 2 || !this.hasLos) this.nav(dx / d, dz / d, d > 30 ? 5.5 : 4, dt);
+      else { this.vel.multiplyScalar(0.8); if (Math.random() < 0.01) this.strafe = (Math.random() - 0.5) * 2; if (this.strafe) this.move(-dz / d * this.strafe, dx / d * this.strafe, 1.5, dt); }
       this.burst = (this.burst || 0) - dt;
       if (this.burst < -1.2) this.burst = 0.6 + Math.random();
-      if (w.melee || this.burst > 0) {
+      shooting = w.melee || this.burst > 0;
+    }
+    if (d < (w.melee ? 1.9 : w.range * 0.6) && this.hasLos) {
+      this.aiming = !w.melee && (shooting || !this.cover);
+      if (shooting) {
         const o = this.pos.clone().add(new THREE.Vector3(Math.sin(this.heading) * 0.6, 1.45, Math.cos(this.heading) * 0.6));
-        const aimAt = tp.clone().add(new THREE.Vector3(0, T.vehicle ? 0.9 : 1.1, 0));
+        const aimAt = tp.clone().add(new THREE.Vector3(0, aimH, 0));
         const dir = aimAt.sub(o).normalize();
         const moving = T.vehicle ? Math.min(1, T.vehicle.speed / 15) : Math.min(1, T.speed / 6);
         const acc = (this.role === 'cop' ? 0.065 - G.wanted * 0.005 : 0.075) + moving * 0.06;
@@ -304,12 +375,52 @@ export class Ped extends Character {
     }
     if (d > 200 && this.role !== 'cop') this.mood = 'walk';
   }
-  los(tp) {
-    const o = new THREE.Vector3(this.pos.x, this.pos.y + 1.45, this.pos.z), d = new THREE.Vector3(tp.x - o.x, tp.y + 1.1 - o.y, tp.z - o.z);
+  // ---- cover: run to the far side of a nearby crate, crouch, pop up to shoot, duck again
+  takeCover(dt, tp, w) {
+    this.coverT = (this.coverT ?? Math.random() * 0.5) - dt;
+    if (this.noLosT > 5 && this.cover) { this.leaveCover(); this.coverT = 4; this.noLosT = 0; } // pinned without a shot: advance for a while
+    if (this.coverT <= 0) { this.coverT = 2.2 + Math.random() * 1.6; this.pickCover(tp, w); }
+    const c = this.cover; if (!c) return false;
+    const b = c.box, bx = (b.minX + b.maxX) / 2, bz = (b.minZ + b.maxZ) / 2;
+    // flanked: the target is now on our side of the box, or right on top of us
+    if ((c.spot.x - bx) * (bx - tp.x) + (c.spot.z - bz) * (bz - tp.z) < 0 || Math.hypot(tp.x - c.spot.x, tp.z - c.spot.z) < 5) { this.leaveCover(); this.coverT = 0.8; return false; }
+    const sx = c.spot.x - this.pos.x, sz = c.spot.z - this.pos.z, sd = Math.hypot(sx, sz);
+    if (sd > 0.45) { this.nav(sx / sd, sz / sd, sd > 3 ? 5.2 : 2.2, dt); this.crouch = sd < 1.5; this.peeking = false; this.atCover = false; return true; }
+    this.vel.multiplyScalar(Math.exp(-dt * 10));
+    if (!this.atCover) { this.atCover = true; this.peeking = false; this.peekT = 0.5 + Math.random() * 0.8; }
+    this.peekT -= dt;
+    if (this.peekT <= 0) {
+      this.peeking = !this.peeking && this.reloadT <= 0; this.peekT = this.peeking ? 0.9 + Math.random() * 1.1 : 1.1 + Math.random() * 1.5;
+      if (this.peeking) this.cool = Math.max(this.cool, 0.45 + Math.random() * 0.3); // takes a moment to aim after popping up: the player's window
+    }
+    this.crouch = !this.peeking;
+    return true;
+  }
+  pickCover(tp, w) {
+    const maxR = Math.min(50, w.range * 0.7);
+    let best = null, bs = 1e9;
+    for (const b of lowCover(this.pos.x, this.pos.z, 24)) {
+      if (b !== this.cover?.box && G.peds.some((p) => p !== this && !p.dead && p.cover?.box === b)) continue; // one per crate
+      const bx = (b.minX + b.maxX) / 2, bz = (b.minZ + b.maxZ) / 2;
+      let ux = bx - tp.x, uz = bz - tp.z; const ul = Math.hypot(ux, uz) || 1; ux /= ul; uz /= ul;
+      const ext = Math.abs(ux) * (b.maxX - b.minX) / 2 + Math.abs(uz) * (b.maxZ - b.minZ) / 2;
+      const sx = bx + ux * (ext + 0.55), sz = bz + uz * (ext + 0.55);
+      const toT = Math.hypot(tp.x - sx, tp.z - sz); if (toT < 7 || toT > maxR) continue;
+      _q.set(sx, 0, sz); collideCircle(_q, this.radius, groundY(sx, sz)); if (Math.hypot(_q.x - sx, _q.z - sz) > 0.2) continue; // spot must be free
+      const score = Math.hypot(sx - this.pos.x, sz - this.pos.z) + (b === this.cover?.box ? -4 : 0) + Math.random() * 2;
+      if (score < bs) { bs = score; best = { box: b, spot: new THREE.Vector3(sx, 0, sz) }; }
+    }
+    if (best?.box !== this.cover?.box) this.atCover = false;
+    this.cover = best;
+  }
+  leaveCover() { this.cover = null; this.crouch = false; this.atCover = false; this.peeking = false; }
+  los(tp, h = 1.1) {
+    const o = new THREE.Vector3(this.pos.x, this.pos.y + 1.45, this.pos.z), d = new THREE.Vector3(tp.x - o.x, tp.y + h - o.y, tp.z - o.z);
     const l = d.length(); d.divideScalar(l);
     return raycastWorld(o, d, l) >= l - 0.5;
   }
 }
+const _q = new THREE.Vector3();
 
 export const LOOKS = {
   cop: { top: 0x1c2f55, bottom: 0x121a2a, cap: 0x101a30, female: false },
