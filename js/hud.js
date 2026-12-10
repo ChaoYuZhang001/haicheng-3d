@@ -55,7 +55,10 @@ export function initHud() {
 
 let toastT = 0, subT = 0, banT = 0;
 function toast(t) { const e = $('toast'); e.textContent = t; e.style.opacity = 1; toastT = 3; }
-function subtitle(who, text, t = 4) { const e = $('subtitle'); e.innerHTML = `<b>${who}：</b>${text}`; e.style.opacity = 1; subT = t; }
+function subtitle(who, text, t = 4) {
+  const show = () => { const e = $('subtitle'); e.innerHTML = `<b>${who}：</b>${text}`; e.style.opacity = 1; subT = t; };
+  if (!G.voice?.(who, text, t, show)) show(); // voice.js speaks it and shows it when its turn in the queue comes
+}
 function banner(title, sub, color = '#fff') { const e = $('banner'); e.innerHTML = `<div style="color:${color}">${title}</div><small>${sub || ''}</small>`; e.style.opacity = 1; e.style.transform = 'translate(-50%,-50%) scale(1)'; banT = 4; }
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -63,7 +66,7 @@ let lastArea = '';
 export function updateHud(dt) {
   const P = G.player, f = P.vehicle ? P.vehicle.pos : P.pos;
   toastT -= dt; if (toastT < 0) $('toast').style.opacity = 0;
-  subT -= dt; if (subT < 0) $('subtitle').style.opacity = 0;
+  subT -= dt; if (subT < 0 && !G.speaking) $('subtitle').style.opacity = 0; // stays up while its line is still being spoken
   banT -= dt; if (banT < 0) { $('banner').style.opacity = 0; $('banner').style.transform = 'translate(-50%,-50%) scale(0.9)'; }
   G.hurtFlash = Math.max(0, (G.hurtFlash || 0) - dt);
   $('hurt').style.opacity = Math.min(1, G.hurtFlash * 3 + (P.health < 30 && !P.dead ? 0.35 + Math.sin(G.time * 6) * 0.15 : 0));

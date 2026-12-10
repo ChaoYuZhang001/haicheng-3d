@@ -51,6 +51,9 @@ function applyVolumes(now) {
 export const audioCtx = () => ctx;
 export const audioMaster = () => master;
 export const audioNoise = () => noiseBuf;
+// voice.js: the volume settings, and a short dip of the music and radio while a line is spoken (k = 1 restores)
+export const audioVolumes = () => vols;
+export function duckMusic(k) { if (!ctx) return; const t = ctx.currentTime; musicBus.gain.setTargetAtTime(vols.music * k, t, 0.25); radioBus.gain.setTargetAtTime(vols.radio * k, t, 0.25); }
 export function sfxNoise(dur, freq, q, vol, type = 'lowpass') { if (ctx) noise(dur, freq, q, vol, type); }
 export function sfxTone(freq, dur, vol, type = 'sine', slide = 0) { if (ctx) tone(freq, dur, vol, type, slide); }
 function noise(dur, freq, q, vol, type = 'lowpass', decay = 4) {

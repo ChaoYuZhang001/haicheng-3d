@@ -180,6 +180,7 @@ document.addEventListener('pointerlockchange', () => { if (!document.pointerLock
 function togglePause(force) {
   G.paused = force ?? !G.paused;
   $('pause').style.display = G.paused ? 'flex' : 'none';
+  callPlugins('pause', G.paused);
   if (!G.paused) { canvasLock(); } else { document.exitPointerLock?.(); G.keys = {}; G.mouse.down = G.mouse.right = false; }
 }
 // ------------------------------------------------------------ main-menu music
