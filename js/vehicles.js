@@ -1,8 +1,10 @@
 // Vehicles: models, arcade physics, traffic AI on the road graph, police pursuit
 import * as THREE from 'three';
 import { G, clamp, angDiff, rpick } from './state.js';
-import { XR, ZR, BRIDGES, ROAD_HALF, isPedEdge, collideCircle, groundY, RIVER, WATER_Y } from './world.js';
+import { XR, ZR, BRIDGES, ROAD_HALF, isPedEdge, collideCircle, groundY, RIVER, WATER_Y, bridgeAt, roofAt } from './world.js';
 import { sfx } from './audio.js';
+import { animateHuman } from './human.js';
+import { bikeModel, boatModel, heliModel } from './craft.js';
 
 // ------------------------------------------------------------ models
 export const TYPES = {
@@ -13,7 +15,15 @@ export const TYPES = {
   van:    { L: 5.0, W: 2.0, H: 2.15, r: 0.36, accel: 6.5, max: 36, grip: 5.5, mass: 1.6, name: '面包车' },
   bus:    { L: 11, W: 2.5, H: 3.1, r: 0.5, accel: 4, max: 26, grip: 5, mass: 5, name: '公交车' },
   police: { L: 4.7, W: 1.88, H: 1.5, r: 0.34, accel: 12, max: 58, grip: 8, mass: 1.1, name: '警车' },
+  // kind: how it moves (cars have none). wb = effective wheelbase for steering
+  bike:   { kind: 'bike', L: 2.1, W: 0.8, H: 1.25, r: 0.32, accel: 14, max: 58, grip: 9, mass: 0.35, wb: 2.8, name: '摩托车' },
+  boat:   { kind: 'boat', L: 6.4, W: 2.3, H: 1.5, r: 0.3, accel: 11, max: 52, grip: 1.8, mass: 1.4, name: '快艇' },
+  heli:   { kind: 'heli', L: 9.6, W: 2.6, H: 3.2, r: 0.3, accel: 10, max: 52, grip: 2, mass: 2, name: '直升机' },
 };
+const BIKE_PAINT = [0xc8102e, 0x111214, 0xf2f2f2, 0x1d4fb8, 0xf2a900, 0x2e8b57, 0xff6a13];
+const BOAT_PAINT = [0x1d3f7a, 0xb3261e, 0x111214, 0x2b7fd4, 0x2e7d4f, 0xf2f2f2];
+const HELI_PAINT = [0x1a1a1c, 0xf2f2f2, 0xb3261e, 0x1d3f7a, 0xd6a400];
+export const isWaterKind = (v) => v.kind === 'boat';
 const PAINT = [0xf2f2f2, 0x111214, 0x8a8f96, 0x9c1c22, 0x1d3f7a, 0x2c2c33, 0xc9c3b6, 0x3a5a40, 0x5e1d3c, 0xd6d6d6];
 const paintCache = new Map();
 function paint(c) {
@@ -45,6 +55,13 @@ function mergeBoxes(list) {
 const plateMat = new THREE.MeshStandardMaterial({ color: 0x1f4fb4, roughness: 0.4, emissive: 0x0a1c40, emissiveIntensity: 0.3 });
 const chromeMat = new THREE.MeshStandardMaterial({ color: 0xd8dbe0, metalness: 1, roughness: 0.18 });
 const archMat = new THREE.MeshStandardMaterial({ color: 0x0b0b0c, roughness: 0.95, side: THREE.DoubleSide });
+// materials handed to the bike / boat / helicopter builders in craft.js
+const CRAFT = {
+  paint, glass: glassMat, tire: tireMat, chrome: chromeMat, trim: trimMat, head: headMat, tail: tailMat, plate: plateMat,
+  metal: new THREE.MeshStandardMaterial({ color: 0x3a3d42, metalness: 0.7, roughness: 0.4 }),
+  seat: new THREE.MeshStandardMaterial({ color: 0x151515, roughness: 0.7 }),
+  gloss: new THREE.MeshPhysicalMaterial({ color: 0x101012, metalness: 0.3, roughness: 0.25, clearcoat: 1 }),
+};
 
 function buildGeos(type) {
   if (geoCache[type]) return geoCache[type];
@@ -89,6 +106,10 @@ function buildGeos(type) {
 }
 
 export function carModel(type, color) {
+  const kind = TYPES[type].kind;
+  if (kind === 'bike') return bikeModel(color, CRAFT);
+  if (kind === 'boat') return boatModel(color, CRAFT);
+  if (kind === 'heli') return heliModel(color, CRAFT);
   const t = TYPES[type], g = buildGeos(type), L = t.L, W = t.W;
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
   const pm = paint(color);
@@ -168,14 +189,23 @@ export { nodes, nodeList };
 
 // ------------------------------------------------------------ vehicle class
 const tmpV = new THREE.Vector3();
+// helicopter hull test circles: [offset along the nose, radius, height above the skids]; the last one is the rotor disc
+const HELI_HULL = [[0.7, 1.45, 0.5], [-3.3, 0.55, 1.6], [-6.0, 0.65, 2.0], [0.45, 5.0, 3.0]];
+// how far a character standing at p is from getting in (some height slack, so you can step down into a boat from the quay)
+export function enterDist(v, p) {
+  return Math.hypot(v.pos.x - p.x, v.pos.z - p.z) - (v.kind === 'heli' ? 2.5 : v.kind === 'boat' ? 1.5 : 0) + Math.max(0, Math.abs(v.pos.y - p.y) - 3.2);
+}
 export class Vehicle {
   constructor(type, color, x, z, heading) {
-    this.type = type; this.t = TYPES[type];
-    this.model = carModel(type, color ?? (type === 'taxi' ? rpick([0x23b0a5, 0xd8b23a, 0x2b7fd4]) : type === 'police' ? 0xf4f4f4 : type === 'bus' ? 0x2e7d4f : rpick(PAINT)));
+    this.type = type; this.t = TYPES[type]; this.kind = this.t.kind || 'car';
+    const k = this.kind;
+    this.model = carModel(type, color ?? (type === 'taxi' ? rpick([0x23b0a5, 0xd8b23a, 0x2b7fd4]) : type === 'police' ? 0xf4f4f4 : type === 'bus' ? 0x2e7d4f
+      : k === 'bike' ? rpick(BIKE_PAINT) : k === 'boat' ? rpick(BOAT_PAINT) : k === 'heli' ? rpick(HELI_PAINT) : rpick(PAINT)));
     this.mesh = this.model.root; G.scene.add(this.mesh);
-    this.pos = new THREE.Vector3(x, groundY(x, z), z); this.vel = new THREE.Vector3(); this.vy = 0;
+    this.pos = new THREE.Vector3(x, k === 'boat' ? WATER_Y + 0.23 : groundY(x, z), z); this.vel = new THREE.Vector3(); this.vy = 0;
     this.heading = heading; this.steer = 0; this.speedF = 0;
-    this.health = type === 'bus' ? 2000 : 1000; this.dead = false; this.fireT = 0;
+    this.health = type === 'bus' ? 2000 : k === 'bike' ? 450 : k === 'heli' ? 1400 : 1000; this.maxHealth = this.health; this.dead = false; this.fireT = 0;
+    this.rotor = 0; this.yawV = 0; this.tilt = 0; this.bank = 0; this.lean = 0; this.rider = null; this.fallen = false;
     this.driver = null; this.ai = null; this.mode = 'free'; this.siren = type === 'police';
     this.wheelSpin = 0; this.radius = this.t.W / 2; this.circles = Math.max(3, Math.round(this.t.L / this.t.W) + 1);
     this.lastHitT = 0; this.sinking = false; this.locked = false;
@@ -186,6 +216,9 @@ export class Vehicle {
   get speed() { return Math.hypot(this.vel.x, this.vel.z); }
   // arcade physics. input {throttle,steer,brake,handbrake}
   drive(inp, dt) {
+    if (this.kind === 'boat') return this.driveBoat(inp, dt);
+    if (this.kind === 'heli') return this.driveHeli(inp, dt);
+    if (this.fallen) inp = { throttle: 0, steer: 0, brake: true }; // a bike on its side just slides to a stop
     const t = this.t, fx = Math.sin(this.heading), fz = Math.cos(this.heading), rx = -fz, rz = fx;
     let vF = this.vel.x * fx + this.vel.z * fz, vL = this.vel.x * rx + this.vel.z * rz;
     const air = this.pos.y > groundY(this.pos.x, this.pos.z) + 0.3;
@@ -197,10 +230,11 @@ export class Vehicle {
     vF -= vF * (0.08 + (inp.throttle === 0 ? 0.25 : 0)) * dt + Math.sign(vF) * Math.min(Math.abs(vF), (inp.throttle === 0 ? 1.5 : 0.3) * dt);
     const grip = inp.handbrake ? 1.4 : t.grip;
     if (!air) vL *= Math.exp(-grip * dt);
+    if (this.fallen && !air) vF -= Math.sign(vF) * Math.min(Math.abs(vF), 9 * dt);
     if (inp.handbrake && !air) vF -= Math.sign(vF) * Math.min(Math.abs(vF), 8 * dt);
     const steerTarget = inp.steer * (0.62 - clamp(Math.abs(vF) / 90, 0, 0.42));
     this.steer += (steerTarget - this.steer) * Math.min(1, dt * 8);
-    const wb = t.L * 0.62;
+    const wb = t.wb || t.L * 0.62;
     if (!air) this.heading += (vF * Math.tan(this.steer) / wb) * dt * (inp.handbrake ? 1.35 : 1);
     const nfx = Math.sin(this.heading), nfz = Math.cos(this.heading);
     this.vel.x = nfx * vF + -nfz * vL; this.vel.z = nfz * vF + nfx * vL;
@@ -225,7 +259,8 @@ export class Vehicle {
         this.heading += off * (hit.x * fz - hit.z * fx) * 0.002 * Math.abs(vn);
       }
     }
-    if (impact > 5) this.damage(impact * impact * 0.6, 'crash');
+    if (impact > 5) this.damage(impact * impact * (this.kind === 'bike' ? 0.3 : 0.6), 'crash');
+    if (this.kind === 'bike' && impact > 9 && this.driver) this.throwRider(impact);
     if (impact > 3 && this === G.player.vehicle) { G.shake = Math.min(1.2, impact / 15); sfx('crash', Math.min(1, impact / 20)); }
     // vertical
     const gy = groundY(p.x, p.z);
@@ -239,11 +274,19 @@ export class Vehicle {
     this.health -= n;
     if (src === G.player) this.lastAttacker = G.player;
     if (src && src !== 'crash' && this.ai && this.mode === 'traffic') this.panic();
-    if (this.health <= 0 && !this.burning) { this.burning = true; this.fireT = this.sinking ? 0.1 : 4; }
+    // a motorbike gives its rider no cover: shots that hit the bike hurt or unseat whoever is on it
+    if (this.kind === 'bike' && src && src !== 'crash' && this.driver) {
+      if (this.driver === G.player) G.player.damage(n * 0.4, typeof src === 'object' ? src : null);
+      else if (n > 15 || Math.random() < 0.35) this.throwRider(6);
+    }
+    if (this.health <= 0 && !this.burning) { this.burning = true; this.fireT = this.sinking ? 0.1 : this.kind === 'bike' ? 2 : 4; }
   }
   panic() { if (this.driver && this.mode === 'traffic') { this.mode = 'flee'; this.fleeT = 10; } }
   explode() {
-    this.dead = true; this.burning = false;
+    if (this.kind === 'bike' && this.driver === G.player) G.player.exitVehicle('thrown'); // blown off the bike, not shielded by it
+    if (this.rider && this.rider !== G.player) { const d = this.rider; this.dismount(); d.pos.copy(this.pos); d.mesh.visible = true; if (!G.peds.includes(d)) G.peds.push(d); }
+    this.dead = true; this.burning = false; this.fallen = this.kind === 'bike';
+    if (this.kind === 'boat') this.sinking = true;
     this.model.root.traverse((o) => { if (o.isMesh && o.material !== tireMat) o.material = burntMat; });
     G.fx.explosion(this.pos.clone().add(new THREE.Vector3(0, 1, 0)), 1);
     this.vy = 6; this.vel.multiplyScalar(0.3);
@@ -251,6 +294,9 @@ export class Vehicle {
     if (this.driver && this.driver !== G.player) { this.driver.kill(); this.driver = null; }
   }
   sync() {
+    if (this.kind === 'heli') return this.syncHeli();
+    if (this.kind === 'boat') return this.syncBoat();
+    if (this.kind === 'bike') return this.syncBike();
     const m = this.mesh, p = this.pos;
     m.position.copy(p);
     // pitch along slope
@@ -269,6 +315,194 @@ export class Vehicle {
       const on = this.siren && !this.dead, ph = Math.floor(G.time * 6) % 2;
       sirenR.emissiveIntensity = on ? (ph ? 4 : 0.2) : 0; sirenB.emissiveIntensity = on ? (ph ? 0.2 : 4) : 0;
     }
+  }
+  // ---------------------------------------------------------------- riders: on a bike or boat the character's own body sits on the seat
+  mount(c) {
+    const seat = this.model.seat; if (!seat || !c) return;
+    if (this.rider && this.rider !== c) this.dismount();
+    c.mesh.parent?.remove(c.mesh); seat.add(c.mesh);
+    c.mesh.position.set(0, 0, 0); c.mesh.rotation.set(0, 0, 0); c.mesh.visible = true;
+    this.rider = c; this.fallen = false;
+  }
+  dismount() {
+    const c = this.rider; if (!c) return;
+    c.mesh.parent?.remove(c.mesh); G.scene.add(c.mesh);
+    const h = c.h; h.body.rotation.set(0, 0, 0); h.neck.rotation.x = 0; h.lL.hp.rotation.z = h.lR.hp.rotation.z = 0;
+    this.rider = null;
+  }
+  // a crash or a hit knocks the rider off; they tumble on in the direction the bike was going
+  throwRider(k) {
+    const d = this.driver; if (!d || (d.dead && d !== G.player)) return;
+    const dir = this.vel.clone().setY(0);
+    if (dir.lengthSq() < 1) dir.set(Math.sin(this.heading), 0, Math.cos(this.heading));
+    dir.normalize();
+    if (d === G.player) d.exitVehicle('thrown');
+    else {
+      this.dismount(); this.driver = null; d.vehicle = null; this.mode = 'free'; this.ai = null;
+      d.mesh.visible = true; if (!G.peds.includes(d)) G.peds.push(d);
+      d.mood = 'flee'; d.fleeFrom = G.player;
+    }
+    d.pos.copy(this.pos); d.pos.y += 0.9; d.vel.copy(dir).multiplyScalar(Math.min(13, 2 + k * 0.6)); d.vy = 2.5 + k * 0.12;
+    d.damage(Math.min(65, 6 + k * 2.6), null, dir);
+    this.fallen = true; this.vel.multiplyScalar(0.6);
+    if (d === G.player || this.pos.distanceTo(G.player.pos) < 40) sfx('crash', 0.6, d === G.player ? null : this.pos);
+  }
+  syncBike() {
+    const m = this.mesh, p = this.pos, dt = G.dt || 1 / 60;
+    m.position.copy(p);
+    const fx = Math.sin(this.heading), fz = Math.cos(this.heading), h = 0.75;
+    const onGround = p.y - groundY(p.x, p.z) < 0.3;
+    const pitch = onGround ? Math.atan2(groundY(p.x - fx * h, p.z - fz * h) - groundY(p.x + fx * h, p.z + fz * h), h * 2) : m.rotation.x * 0.98;
+    // lean into turns by the angle that balances the cornering force; a parked bike rests on its stand, a dropped one on its side
+    const yawRate = this.speedF * Math.tan(this.steer) / this.t.wb; // same turn rate drive() uses, so traffic bikes on rails lean too
+    const want = this.fallen ? 1.35 : !this.driver ? (this.speed < 0.5 ? 0.2 : 0) : clamp(Math.atan(this.speedF * yawRate / 9.8), -0.75, 0.75);
+    this.lean += (want - this.lean) * Math.min(1, dt * (this.fallen ? 5 : 7));
+    m.rotation.order = 'YXZ'; m.rotation.set(clamp(pitch, -0.3, 0.3), this.heading, -this.lean);
+    if (this.fallen) m.position.y += 0.05;
+    this.wheelSpin += this.speedF * dt / this.t.r;
+    const [front, rear] = this.model.wheels;
+    front.rotation.x = rear.rotation.x = this.wheelSpin;
+    this.model.extra.steer.rotation.y = this.steer * 0.9;
+    if (this.rider) animateHuman(this.rider.h, 0, dt, false, 'ride');
+  }
+
+  // ---------------------------------------------------------------- speedboat
+  driveBoat(inp, dt) {
+    if (!this.driver && this.speed < 0.02 && !this.sinking) { this.floatBoat(dt); return; } // moored
+    const t = this.t, fx = Math.sin(this.heading), fz = Math.cos(this.heading), rx = -fz, rz = fx;
+    let vF = this.vel.x * fx + this.vel.z * fz, vL = this.vel.x * rx + this.vel.z * rz;
+    const live = !this.dead && !this.sinking && !!this.driver, thr = live ? inp.throttle || 0 : 0;
+    if (thr > 0) vF += thr * t.accel * (1 - clamp(vF / t.max, 0, 1)) * dt;
+    else if (thr < 0) vF += (vF > 1 ? -9 : -t.accel * 0.45 * (vF > -7 ? 1 : 0)) * -thr * dt;
+    vF -= vF * (0.1 + (thr === 0 ? 0.32 : 0) + (!live ? 0.4 : 0)) * dt;
+    vL *= Math.exp(-(inp.handbrake ? 0.7 : t.grip) * dt);
+    this.steer += ((live ? inp.steer || 0 : 0) * 0.8 - this.steer) * Math.min(1, dt * 4);
+    const sp = Math.abs(vF);
+    // the rudder bites with speed; at a crawl the outboard's thrust still swings the stern round
+    const turn = this.steer * (Math.min(1, sp / 5) * (1.25 - Math.min(0.55, sp / 70)) * (vF < -0.5 ? -1 : 1) + (sp < 5 ? 0.35 * Math.abs(thr) : 0));
+    this.heading += turn * dt * (inp.handbrake ? 1.5 : 1);
+    // velocity keeps its world direction while the bow swings: the low side grip above lets the hull slide through the turn
+    const nfx = Math.sin(this.heading), nfz = Math.cos(this.heading);
+    this.vel.x = fx * vF + rx * vL; this.vel.z = fz * vF + rz * vL;
+    vF = this.vel.x * nfx + this.vel.z * nfz;
+    this.speedF = vF; this.drifting = Math.abs(vL) > 3;
+    this.integrateBoat(dt);
+  }
+  floatBoat(dt) {
+    const p = this.pos; this.vy = 0;
+    if (this.sinking) { p.y = Math.max(WATER_Y - 4, p.y - dt * 0.5); return; }
+    const target = WATER_Y + 0.23 + Math.min(0.12, this.speed * 0.005); // rides a little higher on the plane
+    p.y += (target - p.y) * Math.min(1, dt * 3);
+  }
+  integrateBoat(dt) {
+    const p = this.pos, fx = Math.sin(this.heading), fz = Math.cos(this.heading), n = this.circles, L = this.t.L - this.t.W;
+    p.x += this.vel.x * dt; p.z += this.vel.z * dt;
+    let impact = 0;
+    const bounce = (nx, nz) => { const vn = this.vel.x * nx + this.vel.z * nz; if (vn < 0) { this.vel.x -= vn * nx * 1.3; this.vel.z -= vn * nz * 1.3; impact = Math.max(impact, -vn); } };
+    const lim = RIVER - this.radius - 0.2;
+    for (let k = 0; k < n; k++) {
+      const off = (k / (n - 1) - 0.5) * L, c = { x: p.x + fx * off, z: p.z + fz * off }, ox = c.x, oz = c.z;
+      const hit = collideCircle(c, this.radius, p.y + 0.3);
+      if (hit) { p.x += c.x - ox; p.z += c.z - oz; bounce(hit.x, hit.z); }
+      const cx = p.x + fx * off; // stay between the river walls, including under the bridges where there is no railing
+      if (Math.abs(cx) > lim) { const sg = Math.sign(cx); p.x -= (Math.abs(cx) - lim) * sg; bounce(-sg, 0); }
+    }
+    if (Math.abs(p.z) > 790) { const sg = Math.sign(p.z); p.z = 790 * sg; bounce(0, -sg); }
+    if (impact > 6) this.damage(impact * impact * 0.45, 'crash');
+    if (impact > 3 && this === G.player.vehicle) { G.shake = Math.min(1, impact / 14); sfx('crash', Math.min(1, impact / 18)); }
+    this.floatBoat(dt);
+    // wake: foam off the stern and along both sides, spray thrown off the bow at speed
+    const sp = this.speed;
+    if (sp > 1.5 && this.mesh.visible && !this.sinking && (this.wakeT = (this.wakeT || 0) - dt) <= 0) {
+      this.wakeT = 0.05;
+      const k = Math.min(1, sp / 25), c = 0.93 - (G.night || 0) * 0.55, col = [c, c + 0.02, c + 0.05], y = WATER_Y + 0.5;
+      const sx = p.x - fx * (this.t.L / 2 + 0.3), sz = p.z - fz * (this.t.L / 2 + 0.3);
+      G.fx.emit({ x: sx, y, z: sz }, { x: -fx * 2, y: 0.25 * k, z: -fz * 2 }, col, 0.55, 0.8 + k * 0.9, 1.4, { grow: 1.4, drag: 1.4 });
+      for (const s of [-1, 1]) G.fx.emit({ x: p.x + fx * 1.2 + fz * s * 1.05, y, z: p.z + fz * 1.2 - fx * s * 1.05 }, { x: fz * s * (0.6 + k * 2.2), y: 0.1, z: -fx * s * (0.6 + k * 2.2) }, col, 0.45, 0.5 + k * 0.5, 1.8, { grow: 1.2, drag: 0.8 });
+      if (sp > 14 && Math.random() < 0.6) for (const s of [-1, 1]) G.fx.emit({ x: p.x + fx * 2.2 + fz * s * 0.8, y: y + 0.3, z: p.z + fz * 2.2 - fx * s * 0.8 }, { x: fz * s * 2.5 + fx * sp * 0.3, y: 1.6 + Math.random() * 1.4, z: -fx * s * 2.5 + fz * sp * 0.3 }, col, 0.5, 0.3, 0.6, { grav: 9, drag: 0.5 });
+    }
+  }
+  syncBoat() {
+    const m = this.mesh, p = this.pos, dt = G.dt || 1 / 60, sp = this.speed, t = G.time;
+    m.position.copy(p);
+    const plane = clamp(sp / 16, 0, 1), rock = 1 - plane * 0.7;
+    // the bow lifts as it climbs onto the plane and settles a little at full speed; small waves rock it at rest
+    this.tilt += ((-0.085 * plane * (1 - clamp((sp - 22) / 30, 0, 0.5)) + (this.sinking ? 0.2 : 0)) - this.tilt) * Math.min(1, dt * 2.5);
+    this.bank += (clamp(-this.steer * sp * 0.011, -0.2, 0.2) - this.bank) * Math.min(1, dt * 3);
+    m.position.y += Math.sin(t * 1.4 + p.z * 0.09) * 0.045 * rock;
+    m.rotation.order = 'YXZ';
+    m.rotation.set(this.tilt + Math.sin(t * 1.1 + p.x * 0.2) * 0.02 * rock, this.heading, this.bank + Math.sin(t * 0.9 + p.z * 0.13) * 0.035 * rock + (this.sinking ? 0.25 : 0));
+    this.model.extra.motor.rotation.y = -this.steer * 0.6;
+    if (this.rider) animateHuman(this.rider.h, 0, dt, false, 'sit');
+  }
+
+  // ---------------------------------------------------------------- helicopter
+  floorY() { // what the skids would rest on: the street, a rooftop, a bridge deck or the river
+    const p = this.pos;
+    return Math.max(Math.abs(p.x) < RIVER && bridgeAt(p.z) === null ? WATER_Y + 0.4 : groundY(p.x, p.z), roofAt(p.x, p.z, p.y + 0.6));
+  }
+  driveHeli(inp, dt) {
+    const p = this.pos, piloted = !!this.driver && !this.dead && !this.sinking;
+    this.rotor = clamp(this.rotor + (piloted ? dt / 2.5 : -dt / 7), 0, 1); // 2.5 s to spin up
+    if (!piloted && this.rotor === 0 && this.restT > 0.5) return; // parked
+    const lift = this.rotor, fx = Math.sin(this.heading), fz = Math.cos(this.heading);
+    let floor = this.floorY();
+    const onGround = p.y <= floor + 0.05;
+    // A/D yaw (the tail rotor needs the main rotor up to speed); a wreck spins as it falls
+    const yawT = this.dead ? (onGround ? 0 : 2.6) : piloted ? (inp.steer || 0) * 1.5 * lift * (onGround && lift < 0.95 ? 0 : 1) : 0;
+    this.yawV += (yawT - this.yawV) * Math.min(1, dt * 3);
+    this.heading += this.yawV * dt;
+    // W/S choose a speed along the nose (forward up to 46 m/s, back 14); the airframe eases toward it
+    const thr = piloted ? inp.throttle || 0 : 0, want = thr > 0 ? thr * 46 : thr * 14;
+    const vF0 = this.vel.x * fx + this.vel.z * fz;
+    if (!onGround && lift > 0.6 && piloted) {
+      const k = Math.min(1, dt * (Math.abs(want) > Math.abs(vF0) ? 0.55 : 0.85));
+      this.vel.x += (fx * want - this.vel.x) * k; this.vel.z += (fz * want - this.vel.z) * k;
+    } else { const f = Math.exp(-(onGround ? 5 : 0.3) * dt); this.vel.x *= f; this.vel.z *= f; }
+    this.accF = clamp((want - vF0) / 30, -1, 1);
+    // Space climbs, Shift descends, hands off it holds its height
+    const up = piloted ? (inp.up ? 1 : 0) - (inp.down ? 1 : 0) : 0;
+    if (lift > 0.8 && piloted) this.vy += ((up > 0 ? 9 : up < 0 ? -7 : 0) - this.vy) * Math.min(1, dt * 2.5);
+    else this.vy -= (this.dead ? 16 : 13 * (1 - lift)) * dt;
+    p.x += this.vel.x * dt; p.z += this.vel.z * dt; p.y += this.vy * dt;
+    if (p.y > 360) { p.y = 360; this.vy = Math.min(0, this.vy); }
+    if (this.sinking) { this.vel.multiplyScalar(Math.exp(-2 * dt)); p.y = Math.max(WATER_Y - 4, p.y - dt * 0.7 - this.vy * dt); this.vy = 0; this.air = false; return; }
+    // fuselage, tail boom and, higher up, the rotor disc against buildings, lamps and trees
+    let impact = 0;
+    for (const [off, r, hy] of HELI_HULL) {
+      const c = { x: p.x + fx * off, z: p.z + fz * off }, ox = c.x, oz = c.z;
+      const hit = collideCircle(c, r, p.y + hy);
+      if (!hit) continue;
+      p.x += c.x - ox; p.z += c.z - oz;
+      const vn = this.vel.x * hit.x + this.vel.z * hit.z;
+      if (vn < 0) { this.vel.x -= vn * hit.x * 1.5; this.vel.z -= vn * hit.z * 1.5; impact = Math.max(impact, -vn); }
+    }
+    if (impact > 4) { this.damage(impact * impact * 1.5, 'crash'); this.yawV += (Math.random() - 0.5) * impact * 0.3; }
+    if (impact > 2 && this === G.player.vehicle) { G.shake = Math.min(1.2, impact / 10); sfx('crash', Math.min(1, impact / 14)); }
+    floor = this.floorY();
+    if (p.y < floor) {
+      const hit = -this.vy; p.y = floor; this.vy = Math.max(0, this.vy);
+      if (hit > 7) { this.damage((hit - 7) * 110, 'crash'); if (this === G.player.vehicle) { G.shake = Math.min(1.2, hit / 10); sfx('crash', Math.min(1, hit / 14)); } }
+    }
+    // put down on the river and it goes under
+    if (Math.abs(p.x) < RIVER && bridgeAt(p.z) === null && p.y < WATER_Y + 0.8) { this.sinking = true; sfx('splash', 1, this.pos); this.health = Math.min(this.health, 50); }
+    this.speedF = this.vel.x * fx + this.vel.z * fz;
+    this.air = p.y > floor + 0.1;
+    this.restT = !this.air && this.speed < 0.05 && this.rotor === 0 ? (this.restT || 0) + dt : 0;
+  }
+  syncHeli() {
+    const m = this.mesh, dt = G.dt || 1 / 60, e = this.model.extra, fx = Math.sin(this.heading), fz = Math.cos(this.heading);
+    m.position.copy(this.pos);
+    const vF = this.vel.x * fx + this.vel.z * fz;
+    // nose dips to fly forward (more while speeding up), banks into turns
+    this.tilt += ((this.air ? clamp(vF / 46, -0.35, 1) * 0.13 + (this.accF || 0) * 0.09 : 0) - this.tilt) * Math.min(1, dt * 2.5);
+    this.bank += ((this.air ? -clamp(this.yawV * 0.14, -0.3, 0.3) : 0) - this.bank) * Math.min(1, dt * 3);
+    m.rotation.order = 'YXZ'; m.rotation.set(this.tilt, this.heading, this.bank + (this.sinking ? 0.3 : 0));
+    e.rotor.rotation.y += dt * 30 * this.rotor;
+    e.tail.rotation.x += dt * 75 * this.rotor;
+    const blur = clamp((this.rotor - 0.35) / 0.5, 0, 1);
+    e.bladeMat.opacity = 1 - 0.8 * blur; e.disc.material.opacity = 0.2 * blur;
+    e.beaconMat.emissiveIntensity = this.rotor > 0.05 && (G.time * 1.2) % 1 < 0.12 ? 5 : 0;
   }
   remove() {
     G.scene.remove(this.mesh);

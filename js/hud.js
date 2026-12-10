@@ -4,7 +4,9 @@ import { XR, ZR, BRIDGES, isPedEdge, blocks, areaName, RIVER, parks } from './wo
 import { WEAPONS } from './actors.js';
 import { missionBlips as storyBlips, GIVERS } from './missions.js';
 import { sideBlips } from './side.js';
-const missionBlips = () => [...storyBlips(), ...sideBlips()];
+import { fleetBlips } from './fleet.js';
+import { enterDist } from './vehicles.js';
+const missionBlips = () => [...storyBlips(), ...sideBlips(), ...fleetBlips()];
 import { radioName } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
@@ -68,8 +70,16 @@ export function updateHud(dt) {
   $('weapon').innerHTML = `<div class="wname">${w.name}</div>` + (w.mag ? `<div class="ammo">${P.reloadT > 0 ? '换弹中…' : `${P.clip[P.weapon] ?? 0}<small> / ${Math.max(0, (P.ammo[P.weapon] || 0) - (P.clip[P.weapon] || 0))}</small>`}</div>` : '');
   const area = areaName(f.x, f.z);
   if (area !== lastArea) { lastArea = area; const e = $('area'); e.textContent = area; e.style.opacity = 1; setTimeout(() => (e.style.opacity = 0), 3500); }
-  if (P.vehicle) { $('speedo').style.display = 'block'; $('speedo').innerHTML = `${Math.round(Math.abs(P.vehicle.speedF) * 3.6)}<small> km/h</small><div class="vh">${P.vehicle.t.name} · 车况 ${Math.max(0, Math.round(P.vehicle.health / (P.vehicle.type === 'bus' ? 20 : 10)))}%</div><div class="radio">📻 ${radioName()}</div>`; }
-  else $('speedo').style.display = 'none';
+  if (P.vehicle) {
+    const v = P.vehicle, heli = v.kind === 'heli', cond = Math.max(0, Math.round(v.health / v.maxHealth * 100));
+    const sub = heli ? `高度 ${Math.max(0, Math.round(v.pos.y - (v.floorY?.() ?? 0)))} m · 海拔 ${Math.round(v.pos.y)} m${v.rotor < 0.8 ? ' · 旋翼启动中…' : ''}` : '';
+    $('speedo').style.display = 'block';
+    $('speedo').innerHTML = `${Math.round((heli ? v.speed : Math.abs(v.speedF)) * 3.6)}<small> km/h</small>${sub ? `<div class="vh">${sub}</div>` : ''}<div class="vh">${v.t.name} · ${heli ? '机况' : v.kind === 'boat' ? '船况' : '车况'} ${cond}%</div><div class="radio">📻 ${radioName()}</div>`;
+  } else $('speedo').style.display = 'none';
+  if (document.body.classList.contains('touch')) {
+    const heli = P.vehicle?.kind === 'heli';
+    if (G._heliPad !== heli) { G._heliPad = heli; $('tDown').style.display = heli ? '' : 'none'; $('tJump').textContent = heli ? '上升' : '跳/刹'; }
+  }
   $('timer').style.display = G.timer != null ? 'block' : 'none';
   if (G.timer != null) { const t = Math.max(0, G.timer); $('timer').textContent = `${Math.floor(t / 60)}:${pad(Math.floor(t % 60))}`; }
   $('crosshair').style.display = (P.aiming && !P.vehicle) || (P.vehicle && G.mouse.right) ? 'block' : 'none';
@@ -84,8 +94,8 @@ export function updateHud(dt) {
   // prompt
   let prompt = '';
   if (!P.vehicle && !P.dead) {
-    const v = G.vehicles.find((v) => !v.dead && !v.locked && v.pos.distanceTo(P.pos) < 5);
-    if (v) prompt = `<kbd>F</kbd> ${v.driver ? '抢车' : '上车'}（${v.t.name}）`;
+    const v = G.vehicles.find((v) => !v.dead && !v.locked && !v.sinking && enterDist(v, P.pos) < 5);
+    if (v) prompt = `<kbd>F</kbd> ${v.driver ? '抢车' : { bike: '骑上', boat: '上船', heli: '登机' }[v.kind] || '上车'}（${v.t.name}）`;
     const gv = GIVERS[G.progress];
     if (!G.mission && gv && Math.hypot(P.pos.x - gv.x, P.pos.z - gv.z) < 12) prompt = `走进黄圈开始任务：<b>${gv.name}</b>`;
   } else if (P.vehicle && P.vehicle.speed > 12) prompt = '';
@@ -153,5 +163,5 @@ function drawBigMap(f) {
   g.save(); g.translate(X(f.x), Y(f.z)); g.rotate(-(G.player.vehicle ? G.player.vehicle.heading : G.player.heading) + Math.PI);
   g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.beginPath(); g.moveTo(0, -11); g.lineTo(8, 9); g.lineTo(0, 4); g.lineTo(-8, 9); g.closePath(); g.fill(); g.stroke(); g.restore();
   g.fillStyle = '#fff'; g.font = 'bold 26px "PingFang SC",sans-serif'; g.textAlign = 'left'; g.fillText('海城地图', ox + 16, oy + 36);
-  g.font = '14px "PingFang SC",sans-serif'; g.fillStyle = '#ccc'; g.fillText('按 M 关闭 · 黄色 M = 任务 · 红色 枪 = 枪械店 · 紫色 赛 = 街头赛车 · 白色箭头 = 你', ox + 16, oy + 60);
+  g.font = '14px "PingFang SC",sans-serif'; g.fillStyle = '#ccc'; g.fillText('按 M 关闭 · 黄色 M = 任务 · 红色 枪 = 枪械店 · 紫色 赛 = 街头赛车 · 蓝色 船 = 快艇码头 · 橙色 直 = 直升机坪 · 白色箭头 = 你', ox + 16, oy + 60);
 }

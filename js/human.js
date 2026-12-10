@@ -155,7 +155,7 @@ export function flinch(h, lx, lz, k = 1) { h.fl = Math.min(1.4, (h.fl || 0) + k)
 export function setDeathPose(h, lx, lz) { h.fall = lz > 0 ? 1 : -1; h.fallSide = Math.max(-0.6, Math.min(0.6, -lx * 0.8)) + (Math.random() - 0.5) * 0.3; h.deadT = 0; }
 
 const L_ = THREE.MathUtils.lerp;
-// pose: speed (m/s), aiming bool, dt; state: walk | punch | sit | crouch | dead
+// pose: speed (m/s), aiming bool, dt; state: walk | punch | sit | ride | crouch | dead
 export function animateHuman(h, speed, dt, aiming = false, state = 'walk') {
   if (state === 'dead') {
     // knees buckle first, then the body tips over in the direction it was hit
@@ -178,6 +178,16 @@ export function animateHuman(h, speed, dt, aiming = false, state = 'walk') {
     h.lL.hp.rotation.x = h.lR.hp.rotation.x = -1.45; h.lL.kn.rotation.x = h.lR.kn.rotation.x = 1.4;
     h.aL.sh.rotation.x = h.aR.sh.rotation.x = -0.9; h.aL.el.rotation.x = h.aR.el.rotation.x = -0.4;
     h.body.position.y = 0.55; h.body.rotation.x = 0; return;
+  }
+  if (state === 'ride') {
+    // astride a motorbike: leaning forward, thighs along the tank, feet on the pegs, hands on the bars
+    h.body.position.y = 0.1; h.body.rotation.set(0.5, 0, 0);
+    h.torso.rotation.set(0, 0, 0); h.neck.rotation.set(-0.42, 0, 0);
+    h.lL.hp.rotation.set(-1.25, 0, -0.14); h.lR.hp.rotation.set(-1.25, 0, 0.14);
+    h.lL.kn.rotation.x = h.lR.kn.rotation.x = 1.5;
+    h.aL.sh.rotation.set(-1.2, 0, -0.18); h.aR.sh.rotation.set(-1.2, 0, 0.18);
+    h.aL.el.rotation.x = h.aR.el.rotation.x = -0.18;
+    return;
   }
   h.body.rotation.x = 0;
   const crouch = state === 'crouch';

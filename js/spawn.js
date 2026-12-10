@@ -1,7 +1,7 @@
 // Population manager: pedestrians, traffic, parked cars, police / wanted system
 import * as THREE from 'three';
 import { G, rpick, clamp, angDiff } from './state.js';
-import { blocks, groundY, CURB, collideCircle, near } from './world.js';
+import { blocks, groundY, CURB, collideCircle, near, RIVER, bridgeAt } from './world.js';
 import { Vehicle, startTraffic, updateTraffic, randomLaneSpot, steerTo } from './vehicles.js';
 import { Ped, LOOKS } from './actors.js';
 import { vehHit } from './player.js';
@@ -43,11 +43,12 @@ export function spawnTraffic(rMin = 80, rMax = CAR_R, type) {
   for (const o of G.vehicles) if (o !== v && o.pos.distanceTo(v.pos) < 8) { v.remove(); return null; }
   const drv = new Ped({ x: v.pos.x, z: v.pos.z, look: t === 'police' ? LOOKS.cop : {}, role: t === 'police' ? 'cop' : 'civ', weapon: t === 'police' ? 'pistol' : 'fist' });
   drv.vehicle = v; drv.mesh.visible = false; v.driver = drv;
+  if (v.kind === 'bike') v.mount(drv); // riders are out in the open
   v.sync(); return v;
 }
-function pickType() { const r = Math.random(); return r < 0.45 ? 'sedan' : r < 0.65 ? 'taxi' : r < 0.78 ? 'suv' : r < 0.86 ? 'van' : r < 0.92 ? 'bus' : r < 0.97 ? 'sports' : 'police'; }
+function pickType() { const r = Math.random(); return r < 0.42 ? 'sedan' : r < 0.6 ? 'taxi' : r < 0.72 ? 'suv' : r < 0.8 ? 'van' : r < 0.86 ? 'bus' : r < 0.91 ? 'sports' : r < 0.94 ? 'police' : 'bike'; }
 
-export function spawnParked(x, z, heading, type) { const v = new Vehicle(type || pickType(), undefined, x, z, heading); v.parked = true; v.sync(); return v; }
+export function spawnParked(x, z, heading, type) { let t = type || pickType(); if (!type && t === 'bike') t = 'sedan'; const v = new Vehicle(t, undefined, x, z, heading); v.parked = true; v.sync(); return v; }
 
 // --------------------------------------------------------- wanted system
 G.stats = { kills: 0, crimes: 0, missions: 0 };
@@ -110,7 +111,7 @@ function heli(dt, f) {
   const h = G.heli; h.mesh.visible = true;
   const a = G.time * 0.3, tx = f.x + Math.cos(a) * 35, tz = f.z + Math.sin(a) * 35;
   h.mesh.position.x += (tx - h.mesh.position.x) * dt * 0.6; h.mesh.position.z += (tz - h.mesh.position.z) * dt * 0.6;
-  h.mesh.position.y += (55 - h.mesh.position.y) * dt * 0.5;
+  h.mesh.position.y += (Math.max(55, f.y + 25) - h.mesh.position.y) * dt * 0.5; // stays above a player who flies
   h.mesh.lookAt(f.x, h.mesh.position.y, f.z);
   h.rotor.rotation.y += dt * 30;
   h.light.intensity = G.night > 0.4 ? 800 : 0; h.light.target.position.set(0, -60, 25);
@@ -160,7 +161,10 @@ export function updatePopulation(dt) {
     else if (v.mode === 'chase' && v.driver && !v.driver.dead) {
       if (G.wanted === 0) { v.mode = 'free'; v.siren = false; }
       else {
-        const pv = G.player.vehicle, d = steerTo(v, f.x, f.z, dt, 1.0);
+        // they can't follow onto the water: a boat (or a swimmer) is shadowed along the riverside road
+        const pv = G.player.vehicle, onRiver = Math.abs(f.x) < RIVER && bridgeAt(f.z) === null;
+        steerTo(v, onRiver ? (Math.sign(v.pos.x) || 1) * 100 : f.x, f.z, dt, 1.0);
+        const d = Math.hypot(f.x - v.pos.x, f.z - v.pos.z);
         // cops leave car when close and player on foot
         if (!pv && d < 14 && v.speed < 3) {
           const cop = v.driver; v.driver = null; v.mode = 'free';

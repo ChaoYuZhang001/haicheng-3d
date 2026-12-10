@@ -83,10 +83,10 @@ export function updateBeams() {
   let n = 0;
   for (const v of G.vehicles) {
     if (n >= MAXB) break;
-    if (v.dead || (!v.driver && v !== G.player.vehicle) || !v.mesh.visible || v.pos.distanceTo(f) > 140) continue;
+    if (v.dead || (!v.driver && v !== G.player.vehicle) || !v.mesh.visible || v.kind === 'heli' || v.kind === 'boat' || v.pos.distanceTo(f) > 140) continue;
     const fx = Math.sin(v.heading), fz = Math.cos(v.heading);
     _d.position.set(v.pos.x + fx * v.t.L / 2, v.pos.y + 0.07, v.pos.z + fz * v.t.L / 2);
-    _d.rotation.set(0, v.heading, 0); _d.scale.set(1, 1, v.type === 'bus' ? 1.2 : 1); _d.updateMatrix();
+    _d.rotation.set(0, v.heading, 0); _d.scale.set(v.kind === 'bike' ? 0.45 : 1, 1, v.type === 'bus' ? 1.2 : v.kind === 'bike' ? 0.8 : 1); _d.updateMatrix();
     beamMesh.setMatrixAt(n++, _d.matrix);
   }
   beamMesh.count = n; beamMesh.instanceMatrix.needsUpdate = true;

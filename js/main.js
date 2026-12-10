@@ -15,6 +15,7 @@ import { updatePopulation, spawnTraffic, spawnParked } from './spawn.js';
 import { initMissions, updateMissions, onPlayerDied, GIVERS, MISSION_TITLES, refreshGivers } from './missions.js';
 import { initHud, updateHud } from './hud.js';
 import { initSide, updateSide, sideKey, shopKey, resetSide } from './side.js';
+import { buildFleet, initFleet, updateFleet } from './fleet.js';
 import { initAudio, updateAudio, nextStation, sfx, playScore, startMenuMusic, stopMenuMusic, menuMusicPlaying } from './audio.js';
 import { headMat, tailMat } from './vehicles.js';
 import { initSignals, updateSignals, initBeams, updateBeams, initWeather, updateWeather, playIntro } from './extras.js';
@@ -49,6 +50,7 @@ async function boot() {
   clockHands = buildLandmarks(scene).hands;
   finalizeCity(scene); makeSigns(scene);
   if (!/nostreet/.test(location.search)) G.streetStats = buildStreet(scene, instances);
+  buildFleet(scene);
   status('正在布置天空与黄浦江…'); await tick();
   initEnv(scene, renderer, q); initFx(scene);
   initSignals(scene); initBeams(scene); initWeather(scene);
@@ -83,6 +85,7 @@ async function boot() {
   // parked cars + world pickups
   spawnParked(-330, -92, 0, 'sports'); spawnParked(-100, -470, Math.PI, 'sedan'); spawnParked(100, -60, 0, 'suv');
   spawnParked(210, 120, Math.PI, 'police'); spawnParked(-540, 200, 0, 'sports'); spawnParked(430, 300, 0, 'van');
+  initFleet(); // boats at the docks, helicopters on the pads, motorbikes at the kerb
   for (const [k, x, z, a] of [['pistol', -440, -60, 48], ['smg', -150, -470, 90], ['shotgun', 300, -60, 24], ['rifle', -660, 640, 90], ['health', -310, -220, 0], ['health', 220, -330, 0], ['armor', -95, -500, 0], ['armor', 556, 300, 0], ['health', -150, 200, 0], ['smg', 556, 120, 90]])
     addPickup(k, x, 0.15, z, a, 60);
   for (let i = 0; i < 26; i++) spawnTraffic(15, 220);
@@ -225,7 +228,7 @@ if (isMobile) {
       if (t.identifier === sid) {
         const dx = t.clientX - sx, dy = t.clientY - sy, d = Math.min(50, Math.hypot(dx, dy)), a = Math.atan2(dy, dx);
         knob.style.transform = `translate(${Math.cos(a) * d}px,${Math.sin(a) * d}px)`;
-        G.keys.KeyW = dy < -15; G.keys.KeyS = dy > 15; G.keys.KeyA = dx < -15; G.keys.KeyD = dx > 15; G.keys.ShiftLeft = d > 45;
+        G.keys.KeyW = dy < -15; G.keys.KeyS = dy > 15; G.keys.KeyA = dx < -15; G.keys.KeyD = dx > 15; G.keys.ShiftLeft = d > 45 && G.player.vehicle?.kind !== 'heli';
       } else if (t.identifier === lid) { G.mouse.dx += (t.clientX - lx) * 2; G.mouse.dy += (t.clientY - ly) * 2; lx = t.clientX; ly = t.clientY; }
     }
   }, { passive: true });
@@ -239,6 +242,7 @@ if (isMobile) {
   bind('tFire', () => { G.mouse.down = true; G.mouse.right = true; }, () => { G.mouse.down = false; G.mouse.right = false; });
   bind('tEnter', () => G.player.tryEnter());
   bind('tJump', () => { G.keys.Space = true; }, () => { G.keys.Space = false; });
+  bind('tDown', () => { G.keys.ControlLeft = true; }, () => { G.keys.ControlLeft = false; }); // helicopter: descend
   bind('tWeapon', () => G.player.cycle(1));
   bind('tSide', () => sideKey());
   bind('tMap', () => { G.showMap = !G.showMap; $('bigmap').style.display = G.showMap ? 'block' : 'none'; });
@@ -264,7 +268,7 @@ G.onExplosion = (pos, radius, src) => {
 G.onPlayerDeath = () => {
   onPlayerDied();
   const P0 = G.player;
-  if (P0.vehicle) { const v = P0.vehicle; v.driver = null; v.mode = 'free'; P0.vehicle = null; P0.pos.copy(v.pos).add(new P0.pos.constructor(-Math.cos(v.heading) * 1.8, 0, Math.sin(v.heading) * 1.8)); P0.mesh.visible = true; }
+  if (P0.vehicle) { const v = P0.vehicle; v.dismount(); v.driver = null; v.mode = 'free'; P0.vehicle = null; P0.pos.copy(v.pos).add(new P0.pos.constructor(-Math.cos(v.heading) * 1.8, 0, Math.sin(v.heading) * 1.8)); P0.mesh.visible = true; }
   const fee = Math.min(G.money, 300 + G.wanted * 200);
   setTimeout(() => {
     $('wasted').style.opacity = 1;
@@ -301,7 +305,7 @@ function step(dt) {
     P.update(h);
     updatePopulation(h);
   }
-  updatePickups(dt, P); updateMissions(dt); updateSide(dt); updateFx(dt);
+  updatePickups(dt, P); updateMissions(dt); updateSide(dt); updateFleet(dt); updateFx(dt);
   // steam rising from street-stall pots near the player
   if ((G.steamT = (G.steamT || 0) - dt) <= 0) { G.steamT = 0.25; const f = P.vehicle ? P.vehicle.pos : P.pos; for (const p of G_steam) if (Math.abs(p[0] - f.x) < 45 && Math.abs(p[2] - f.z) < 45) G.fx.emit({ x: p[0], y: p[1], z: p[2] }, { x: (Math.random() - 0.5) * 0.3, y: 0.7 + Math.random() * 0.4, z: (Math.random() - 0.5) * 0.3 }, [0.92, 0.92, 0.92], 0.22, 0.25, 2.2, { grow: 0.5, drag: 0.6 }); }
   if (G.cine) G.cine(dt);

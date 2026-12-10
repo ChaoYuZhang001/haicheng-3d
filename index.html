@@ -29,7 +29,7 @@
     <div class="btns"><button id="btnContinue">继续游戏</button><button id="btnNew" class="sec">新游戏</button></div>
     <a id="btnIntro" class="link">▶ 重看开场（含配乐）</a>
     <div id="continueInfo"></div>
-    <div class="keys"><b>WASD</b> 移动/驾驶 · <b>鼠标</b> 视角 · <b>左键</b> 攻击 · <b>右键</b> 瞄准 · <b>Shift</b> 冲刺 · <b>空格</b> 跳/手刹 · <b>F</b> 上下车 · <b>Q/E/1-5</b> 武器 · <b>R</b> 换弹 · <b>C</b> 蹲下 · <b>G</b> 载客/赛车 · <b>M</b> 地图 · <b>T</b> 电台 · <b>Esc</b> 暂停</div>
+    <div class="keys"><b>WASD</b> 移动/驾驶 · <b>鼠标</b> 视角 · <b>左键</b> 攻击 · <b>右键</b> 瞄准 · <b>Shift</b> 冲刺 · <b>空格</b> 跳/手刹 · <b>F</b> 上下车 · <b>Q/E/1-5</b> 武器 · <b>R</b> 换弹 · <b>C</b> 蹲下 · <b>G</b> 载客/赛车 · <b>直升机</b> 空格升/Shift降 · <b>M</b> 地图 · <b>T</b> 电台 · <b>Esc</b> 暂停</div>
     <div class="note">原创作品，所有人物、帮派、公司均为虚构。</div>
     <button id="btnMusic" class="mute" title="主菜单音乐">♪ 音乐：开</button>
   </div>
@@ -41,7 +41,7 @@
   <label>画质 <select id="quality2"><option value="0">流畅（无阴影）</option><option value="1">均衡</option><option value="2">高画质</option></select><span class="hint">进度会自动保存</span></label>
   <label>游戏时间 <select id="timeMode2"><option value="real">真实时间（跟随本机时钟）</option><option value="fast">加速（24 分钟一天）</option></select></label>
   <div class="btns"><button id="btnResume">继续</button><button id="btnReload" class="sec">应用画质（重新加载）</button></div>
-  <div class="keys"><b>WASD</b> 移动/驾驶 · <b>鼠标</b> 视角 · <b>左键</b> 攻击 · <b>右键</b> 瞄准 · <b>Shift</b> 冲刺 · <b>空格</b> 跳/手刹 · <b>F</b> 上下车/抢车 · <b>Q/E/滚轮</b> 换武器 · <b>R</b> 换弹 · <b>M</b> 地图 · <b>T</b> 换电台 · <b>H</b> 喇叭 · <b>C</b> 蹲下 / 视角回正（驾车） · <b>G</b> 出租车载客 / 街头赛车 / 退出活动</div>
+  <div class="keys"><b>WASD</b> 移动/驾驶 · <b>鼠标</b> 视角 · <b>左键</b> 攻击 · <b>右键</b> 瞄准 · <b>Shift</b> 冲刺 · <b>空格</b> 跳/手刹 · <b>F</b> 上下车/抢车 · <b>Q/E/滚轮</b> 换武器 · <b>R</b> 换弹 · <b>M</b> 地图 · <b>T</b> 换电台 · <b>H</b> 喇叭 · <b>C</b> 蹲下 / 视角回正（驾车） · <b>G</b> 出租车载客 / 街头赛车 / 退出活动 · <b>直升机</b> 空格 上升 / Shift 下降 / A·D 转向</div>
 </div></div>
 
 <div id="cine"><div id="cineTitle">海城<span class="r">风云</span><small>HAICHENG STORIES</small></div><span></span><small>按任意键跳过</small></div>
@@ -72,7 +72,7 @@
   <div id="hurt"></div>
   <div id="wasted">住院了</div>
   <div id="stick"><div id="knob"></div></div>
-  <div class="touchpad"><div class="tbtn" id="tFire">射击</div><div class="tbtn" id="tEnter">上车</div><div class="tbtn" id="tJump">跳/刹</div><div class="tbtn" id="tWeapon">武器</div><div class="tbtn" id="tSide">活动</div><div class="tbtn" id="tMap">地图</div></div>
+  <div class="touchpad"><div class="tbtn" id="tFire">射击</div><div class="tbtn" id="tEnter">上车</div><div class="tbtn" id="tJump">跳/刹</div><div class="tbtn" id="tDown" style="display:none">下降</div><div class="tbtn" id="tWeapon">武器</div><div class="tbtn" id="tSide">活动</div><div class="tbtn" id="tMap">地图</div></div>
 </div>
 <script type="module" src="js/main.js"></script>
 </body>

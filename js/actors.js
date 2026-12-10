@@ -55,7 +55,7 @@ export class Character {
     const p = this.pos;
     for (const v of G.vehicles) {
       const dx = p.x - v.pos.x, dz = p.z - v.pos.z;
-      if (dx * dx + dz * dz > 49 || p.y > v.pos.y + v.t.H) continue;
+      if (dx * dx + dz * dz > 49 || p.y > v.pos.y + v.t.H || p.y + 1.8 < v.pos.y) continue;
       const c = Math.cos(v.heading), s = Math.sin(v.heading);
       const lx = dx * c - dz * s, lz = dx * s + dz * c; // vehicle local (x right, z forward)
       const hw = v.t.W / 2 + this.radius, hl = v.t.L / 2 + this.radius;

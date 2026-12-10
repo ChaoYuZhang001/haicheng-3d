@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { G, clamp, angDiff, lerp } from './state.js';
 import { Character, WEAPONS } from './actors.js';
-import { raycastWorld, groundY } from './world.js';
+import { raycastWorld, groundY, roofAt, RIVER, CURB, BRIDGES, WATER_Y } from './world.js';
+import { enterDist } from './vehicles.js';
 import { sfx, nextStation, ensureRadio } from './audio.js';
 import { attachGun } from './human.js';
 
@@ -21,6 +22,17 @@ export class Player extends Character {
       if (src) G.dmgDirs.push({ x: src.x, z: src.z, t: 1.2 });
       G.shake = Math.max(G.shake || 0, Math.min(0.5, n / 40));
     };
+  }
+  // rooftops (where a helicopter can drop you off) hold you up, and long falls hurt
+  physics(dt) {
+    const y0 = this.pos.y, vy0 = this.vy;
+    super.physics(dt);
+    const p = this.pos;
+    if (y0 > groundY(p.x, p.z) + 0.25) {
+      const r = roofAt(p.x, p.z, y0 + 0.05);
+      if (r > p.y) { p.y = r + 0.01; if (this.vy < 0) this.vy = 0; this.onGround = true; }
+    }
+    if (this.onGround && vy0 < -14 && !this.swimming && !this.dead) { this.damage((-vy0 - 14) * 8); G.shake = Math.max(G.shake || 0, 0.6); sfx('punch', 0.7); }
   }
   give(w, ammo) {
     if (!this.inv.includes(w)) this.inv.push(w);
@@ -99,13 +111,13 @@ export class Player extends Character {
     if (this.vehicle) return this.exitVehicle();
     let best = null, bd = 5.5;
     for (const v of G.vehicles) {
-      if (v.dead || v.locked) continue;
-      const d = v.pos.distanceTo(this.pos); if (d < bd) { bd = d; best = v; }
+      if (v.dead || v.locked || v.sinking) continue;
+      const d = enterDist(v, this.pos); if (d < bd) { bd = d; best = v; }
     }
     if (!best) return;
     if (best.driver && best.driver !== this) {
       const drv = best.driver;
-      best.driver = null; drv.vehicle = null;
+      best.dismount(); best.driver = null; drv.vehicle = null;
       drv.pos.copy(best.pos).add(new THREE.Vector3(Math.cos(best.heading) * 2.2, 0, -Math.sin(best.heading) * 2.2));
       drv.mesh.visible = true; drv.mood = drv.role === 'cop' ? 'fight' : 'flee'; drv.fleeFrom = this; drv.target = this;
       if (!G.peds.includes(drv)) G.peds.push(drv);
@@ -114,37 +126,51 @@ export class Player extends Character {
     }
     best.driver = this; best.mode = 'player'; best.ai = null; this.vehicle = best;
     this.mesh.visible = false; sfx('door'); ensureRadio();
+    if (best.kind === 'bike' || best.kind === 'boat') best.mount(this); // you can see yourself riding
+    best.fallen = false;
     if (best.type === 'police') best.siren = false;
     G.onEnterVehicle?.(best);
-    G.toast?.(`${best.t.name}  ·  电台：${G.radioName?.() || ''}`);
+    const hint = { heli: '空格 上升 · Shift 下降 · W/S 前进后退 · A/D 转向', boat: 'W/S 油门 · A/D 转向 · 空格 甩尾', bike: '撞车会被甩出去，小心驾驶' }[best.kind];
+    G.toast?.(hint ? `${best.t.name}：${hint}` : `${best.t.name}  ·  电台：${G.radioName?.() || ''}`);
   }
-  exitVehicle() {
+  // how = 'thrown' when a crash knocks you off a bike (the caller sets where you fly)
+  exitVehicle(how) {
     const v = this.vehicle; if (!v) return;
-    const bail = v.speed > 9; this.crouch = false;
-    v.driver = null; v.mode = 'free'; this.vehicle = null;
+    const k = v.kind, bail = how !== 'thrown' && v.speed > 9 && k !== 'heli'; this.crouch = false;
+    v.dismount(); v.driver = null; v.mode = 'free'; this.vehicle = null;
     const side = new THREE.Vector3(-Math.cos(v.heading), 0, Math.sin(v.heading));
-    this.pos.copy(v.pos).addScaledVector(side, v.t.W / 2 + 0.7); this.pos.y = groundY(this.pos.x, this.pos.z) + 0.1;
-    this.vel.set(0, 0, 0); this.heading = v.heading; this.mesh.visible = true; sfx('door');
-    if (bail) { this.vel.copy(v.vel).multiplyScalar(0.35).addScaledVector(side, 3); this.damage(Math.min(25, v.speed * 0.6)); G.toast?.('跳车！'); }
+    if (k === 'boat') {
+      // alongside the quay you step up onto the promenade, otherwise over the side into the river
+      const bank = Math.sign(v.pos.x) || 1, quay = Math.abs(v.pos.x) > RIVER - 5 && Math.abs(v.pos.z) < 795 && BRIDGES.every((b) => Math.abs(v.pos.z - b) > 13);
+      if (quay) this.pos.set(bank * (RIVER + 1.6), CURB, v.pos.z);
+      else { this.pos.copy(v.pos).addScaledVector(side, v.t.W / 2 + 0.6); this.pos.y = WATER_Y - 1.1; }
+    } else if (k === 'heli') {
+      this.pos.copy(v.pos).addScaledVector(side, 1.9); this.pos.y = v.pos.y + 0.2; // in the air you drop
+    } else {
+      this.pos.copy(v.pos).addScaledVector(side, v.t.W / 2 + 0.7); this.pos.y = Math.max(groundY(this.pos.x, this.pos.z), roofAt(this.pos.x, this.pos.z, v.pos.y + 0.5)) + 0.1;
+    }
+    this.vel.set(0, 0, 0); this.vy = 0; this.heading = v.heading; this.mesh.visible = true;
+    if (how !== 'thrown') sfx('door');
+    if (bail) { this.vel.copy(v.vel).multiplyScalar(0.35).addScaledVector(side, 3); this.damage(Math.min(25, v.speed * 0.6)); G.toast?.(k === 'boat' ? '跳船！' : '跳车！'); }
   }
   updateDriving(dt) {
     const v = this.vehicle, K = G.keys;
     if (v.dead || v.sinking && v.pos.y < -5) { this.exitVehicle(); if (this.vehicle) { this.vehicle.driver = null; this.vehicle = null; this.mesh.visible = true; } return; }
     const steer = (K.KeyA ? 1 : 0) - (K.KeyD ? 1 : 0);
     const thr = (K.KeyW ? 1 : 0) - (K.KeyS ? 1 : 0);
-    v.drive({ throttle: thr, steer, brake: false, handbrake: !!K.Space }, dt);
+    v.drive({ throttle: thr, steer, brake: false, handbrake: !!K.Space, up: !!K.Space, down: !!(K.ShiftLeft || K.ShiftRight || K.ControlLeft) }, dt);
     if (K.KeyH) { if (!this.hornT || this.hornT < 0) { sfx('horn'); this.hornT = 0.5; } }
     this.hornT -= dt;
     this.pos.copy(v.pos); this.heading = v.heading;
     // drive-by: aim with mouse (shoot sideways/forwards)
     if (G.mouse.down && this.weapon !== 'fist' && ['pistol', 'smg'].includes(this.weapon)) {
-      const dir = this.aimDir(), o = v.pos.clone().add(new THREE.Vector3(0, 1.4, 0)).addScaledVector(dir, 1.5);
+      const dir = this.aimDir(), o = v.pos.clone().add(new THREE.Vector3(0, v.kind === 'heli' ? 1.6 : 1.4, 0)).addScaledVector(dir, v.kind === 'heli' ? 3 : 1.5);
       this.fire(dir, o);
       if (!WEAPONS[this.weapon].auto) G.mouse.down = false;
     }
     // run over peds
     for (const p of G.peds) {
-      if (p.dead || p.vehicle) continue;
+      if (p.dead || p.vehicle || v.kind === 'heli' || Math.abs(p.pos.y - v.pos.y) > 1.6) continue;
       const dx = p.pos.x - v.pos.x, dz = p.pos.z - v.pos.z;
       const c = Math.cos(v.heading), s = Math.sin(v.heading);
       const lx = dx * c - dz * s, lz = dx * s + dz * c;
@@ -163,7 +189,7 @@ export class Player extends Character {
     let target, dist, height;
     if (v) {
       target = v.pos.clone().add(new THREE.Vector3(0, v.t.H * 0.9, 0));
-      dist = v.t.L * 1.35 + 3 + Math.min(v.speed * 0.06, 2.5); height = 1.2 + v.t.H * 0.4;
+      dist = v.kind === 'heli' ? 15 + Math.min(v.speed * 0.08, 4) : v.t.L * 1.35 + 3 + Math.min(v.speed * 0.06, 2.5); height = v.kind === 'heli' ? 3.2 : 1.2 + v.t.H * 0.4;
       // auto align yaw behind car after idle mouse
       if (this.lookT > 1.2 && v.speed > 2) {
         const behind = v.speedF >= -1 ? v.heading : v.heading + Math.PI;
@@ -200,6 +226,7 @@ export class Player extends Character {
 
 export function vehHit(a, b) {
   if ((a.racer || b.racer) && a !== G.player.vehicle && b !== G.player.vehicle) return; // race rivals pass through traffic; they only collide with the player
+  if (Math.abs(a.pos.y - b.pos.y) > 2.5) return; // a helicopter overhead, a car on the bridge above a boat
   const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, d = Math.hypot(dx, dz);
   const R = Math.hypot(a.t.L, a.t.W) / 2 + Math.hypot(b.t.L, b.t.W) / 2;
   if (d > R || d < 0.01) return;
@@ -226,5 +253,6 @@ export function vehHit(a, b) {
     if (imp > 4) { a.damage(imp * imp * 0.3, 'crash'); b.damage(imp * imp * 0.4, a.driver === G.player ? G.player : 'crash'); }
     if (imp > 3 && (a === G.player.vehicle || b === G.player.vehicle)) { sfx('crash', Math.min(1, imp / 18)); G.shake = Math.min(1, imp / 14); G.fx.sparks(a.pos.clone().add(new THREE.Vector3(nx * a.t.W / 2, 0.7, nz * a.t.W / 2))); }
     if (b.type === 'police' && a === G.player.vehicle && imp > 4) G.crime?.(1, 'ram');
+    if (imp > 7) for (const q of [a, b]) if (q.kind === 'bike' && q.driver) q.throwRider(imp);
   }
 }

@@ -92,6 +92,15 @@ export function addCircle(x, z, r, h = 200) {
   return c;
 }
 export function near(x, z) { return grid.get(key(Math.floor(x / CELL), Math.floor(z / CELL))) || []; }
+// the highest collider top at or below maxY that covers (x, z): a rooftop to stand or land on (-Infinity if none)
+export function roofAt(x, z, maxY) {
+  let best = -Infinity;
+  for (const c of near(x, z)) {
+    if (c.h > maxY || c.h <= best) continue;
+    if (c.type === 0 ? x >= c.minX && x <= c.maxX && z >= c.minZ && z <= c.maxZ : (x - c.x) ** 2 + (z - c.z) ** 2 < c.r * c.r) best = c.h;
+  }
+  return best;
+}
 
 // low, small boxes (crates, barriers) near a point: things a crouching person can hide behind
 export function lowCover(x, z, r) {
@@ -531,7 +540,7 @@ function bridgeDeck(z) {
     bld('dark').quad([a, ya - 2, z - 11], [b, yb - 2, z - 11], [b, yb - 2, z + 11], [a, ya - 2, z + 11], [0, -1, 0], 0, 0, 1, 1);
     for (const s of [-1, 1]) bld('white').walls((a + b) / 2, z + s * 11.2, b - a + 0.1, 0.4, Math.min(ya, yb), 1.1 + Math.abs(ya - yb), [4, 4]);
   }
-  for (const s of [-1, 1]) addBox(-89, 89, z + s * 11.2 - 0.3, z + s * 11.2 + 0.3, 9);
+  for (const s of [-1, 1]) addBox(-89, 89, z + s * 11.2 - 0.3, z + s * 11.2 + 0.3, 9, -0.5); // starts above the water, so boats pass under
 }
 
 function sidewalks() {
