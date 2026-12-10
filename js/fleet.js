@@ -2,7 +2,7 @@
 // When a spot's vehicle is wrecked, gone or left somewhere else, a fresh one appears there once the player is out of sight of it.
 import * as THREE from 'three';
 import { G } from './state.js';
-import { Vehicle } from './vehicles.js';
+import { Vehicle, TYPES } from './vehicles.js';
 import { blocks, collideCircle, groundY, onRoad, CURB, RIVER, WATER_Y } from './world.js';
 
 const DOCKS = [[-1, -300, '外滩码头'], [-1, 100, '十六铺码头'], [1, -200, '陆家嘴码头'], [1, 450, '东岸码头']];
@@ -46,7 +46,7 @@ function buildDock(scene, side, z, name) {
 
 // a helipad: painted circle with an H, edge lights and a windsock
 let padTex;
-function buildPad(scene, x, z) {
+export function buildPad(scene, x, z) {
   padTex ??= (() => {
     const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d');
     g.fillStyle = '#3a3d42'; g.beginPath(); g.arc(256, 256, 254, 0, 7); g.fill();
@@ -73,7 +73,7 @@ function buildPad(scene, x, z) {
 }
 
 // open, flat, non-road ground with nothing within reach of the rotor
-function padSpot(ax, az) {
+export function padSpot(ax, az) {
   const ok = (x, z) => {
     for (const [dx, dz] of [[0, 0], [6, 0], [-6, 0], [0, 6], [0, -6], [4.2, 4.2], [-4.2, 4.2], [4.2, -4.2], [-4.2, -4.2]])
       if (onRoad(x + dx, z + dz) || Math.abs(groundY(x + dx, z + dz) - CURB) > 0.01) return false;
@@ -138,13 +138,13 @@ export function updateFleet(dt) {
     }
     if ((s.wait = (s.wait || 0) - 1) > 0) continue;
     if (Math.hypot(f.x - s.x, f.z - s.z) < 140) continue; // never pop one in while the player is nearby
-    if (G.vehicles.some((o) => Math.hypot(o.pos.x - s.x, o.pos.z - s.z) < (s.type === 'heli' ? 9 : 4))) continue;
+    if (G.vehicles.some((o) => Math.hypot(o.pos.x - s.x, o.pos.z - s.z) < (TYPES[s.type]?.kind === 'heli' ? 9 : 4))) continue;
     spawnAt(s);
   }
 }
 
 export function fleetBlips() {
   const out = [];
-  for (const s of SPOTS) if (s.type !== 'bike' && s.v && !s.v.dead && s.v !== G.player.vehicle) out.push({ x: s.x, z: s.z, color: s.type === 'boat' ? '#4fc3f7' : '#ffb74d', label: s.type === 'boat' ? '船' : '直' });
+  for (const s of SPOTS) { const k = TYPES[s.type]?.kind; if (k !== 'bike' && s.v && !s.v.dead && s.v !== G.player.vehicle) out.push({ x: s.x, z: s.z, color: k === 'boat' ? '#4fc3f7' : '#ffb74d', label: k === 'boat' ? '船' : '直' }); }
   return out;
 }

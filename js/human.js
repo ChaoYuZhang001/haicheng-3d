@@ -128,7 +128,10 @@ export function makeHuman(o = {}) {
 }
 
 const gunGeo = {};
+// feature modules register extra gun models: GUN_EXT[type] = { parts: [geometry...], mats: [material or null...] }
+export const GUN_EXT = {};
 function gunParts(type) {
+  if (GUN_EXT[type]) return GUN_EXT[type].parts;
   if (gunGeo[type]) return gunGeo[type];
   const B = (w, hh, d, x, y, z) => new THREE.BoxGeometry(w, hh, d).translate(x, y, z);
   const C = (r, len, z, y = 0) => new THREE.CylinderGeometry(r, r, len, 8).rotateX(Math.PI / 2).translate(0, y, z);
@@ -145,7 +148,7 @@ export function attachGun(h, type) {
   if (h.gun) { h.aR.el.remove(h.gun); h.gun = null; }
   if (!type || type === 'fist') return;
   const g = new THREE.Group(), black = mat(0x151515, 0.4), wood = mat(0x4a2e1a, 0.7), olive = mat(0x3b4030, 0.75);
-  gunParts(type).forEach((geo, i) => { const m = new THREE.Mesh(geo, type === 'shotgun' && i === 3 ? wood : type === 'sniper' && i === 5 ? olive : black); m.castShadow = true; g.add(m); });
+  gunParts(type).forEach((geo, i) => { const m = new THREE.Mesh(geo, GUN_EXT[type]?.mats?.[i] || (type === 'shotgun' && i === 3 ? wood : type === 'sniper' && i === 5 ? olive : black)); m.castShadow = true; g.add(m); });
   g.position.set(0, -0.3, 0.02); g.rotation.x = -Math.PI / 2;
   h.aR.el.add(g); h.gun = g;
 }

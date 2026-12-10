@@ -47,7 +47,9 @@ export function spawnTraffic(rMin = 80, rMax = CAR_R, type) {
   v.sync(); return v;
 }
 // Shanghai traffic: plenty of electric cars, the odd supercar
-function pickType() { const r = Math.random(); return r < 0.36 ? 'sedan' : r < 0.52 ? 'taxi' : r < 0.62 ? 'suv' : r < 0.7 ? 'ev' : r < 0.77 ? 'van' : r < 0.83 ? 'bus' : r < 0.88 ? 'sports' : r < 0.895 ? 'super' : r < 0.93 ? 'police' : 'bike'; }
+// feature modules add [type, share] pairs here; each share is taken off the top before the stock mix
+export const TRAFFIC_EXT = [];
+function pickType() { let x = Math.random(); for (const [t, s] of TRAFFIC_EXT) { if (x < s) return t; x -= s; } const r = Math.random(); return r < 0.36 ? 'sedan' : r < 0.52 ? 'taxi' : r < 0.62 ? 'suv' : r < 0.7 ? 'ev' : r < 0.77 ? 'van' : r < 0.83 ? 'bus' : r < 0.88 ? 'sports' : r < 0.895 ? 'super' : r < 0.93 ? 'police' : 'bike'; }
 
 export function spawnParked(x, z, heading, type) { let t = type || pickType(); if (!type && t === 'bike') t = 'sedan'; const v = new Vehicle(t, undefined, x, z, heading); v.parked = true; v.sync(); return v; }
 

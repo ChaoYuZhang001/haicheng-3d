@@ -131,9 +131,9 @@ export function updateAudio(dt) {
     const r = v.rotor || 0;
     engOsc.frequency.setTargetAtTime(60 + r * 25, t, 0.3); engOsc2.frequency.setTargetAtTime(700 + r * 1100, t, 0.4);
     engFilter.frequency.setTargetAtTime(500 + r * 900, t, 0.2);
-    engGain.gain.setTargetAtTime(r * 0.035, t, 0.2); // turbine whine under the chop
+    engGain.gain.setTargetAtTime(r * 0.035 * (v.t.quiet ? 0.6 : 1), t, 0.2); // turbine whine under the chop
     chopLfo.frequency.setTargetAtTime(3 + r * 10, t, 0.3); // ~13 blade passes a second at full spool
-    chopLevel.gain.setTargetAtTime(r * 1.2, t, 0.2);
+    chopLevel.gain.setTargetAtTime(r * 1.2 * (v.t.quiet ?? 1), t, 0.2);
   } else if (v && !v.dead && v.t.electric) {
     // electric motor: no gears, a thin whine rising smoothly with speed, almost silent at a standstill
     const k = Math.abs(v.speedF) / v.t.max;
