@@ -16,6 +16,7 @@ import { initMissions, updateMissions, onPlayerDied, GIVERS, MISSION_TITLES, ref
 import { initHud, updateHud } from './hud.js';
 import { initSide, updateSide, sideKey, shopKey, resetSide } from './side.js';
 import { buildFleet, initFleet, updateFleet } from './fleet.js';
+import { initGarage, updateGarage, garageKey, resetGarage } from './garage.js';
 import { initAudio, updateAudio, nextStation, sfx, playScore, startMenuMusic, stopMenuMusic, menuMusicPlaying } from './audio.js';
 import { headMat, tailMat } from './vehicles.js';
 import { initSignals, updateSignals, initBeams, updateBeams, initWeather, updateWeather, playIntro } from './extras.js';
@@ -82,6 +83,7 @@ async function boot() {
 
   initMissions(); initHud(); initSide();
   G.sideSave = saved?.side ?? null;
+  initGarage(); // tuning shops, and the player's own car from the save
   // parked cars + world pickups
   spawnParked(-330, -92, 0, 'sports'); spawnParked(-100, -470, Math.PI, 'sedan'); spawnParked(100, -60, 0, 'suv');
   spawnParked(210, 120, Math.PI, 'police'); spawnParked(-540, 200, 0, 'sports'); spawnParked(430, 300, 0, 'van');
@@ -121,7 +123,7 @@ const canvasLock = () => { try { const r = document.body.requestPointerLock?.();
 addEventListener('keydown', (e) => {
   if (e.code === 'Tab') e.preventDefault();
   if (!G.started) return;
-  if (G.shopOpen && !G.paused && shopKey(e.code)) { e.preventDefault(); return; } // the gun-shop menu takes F, Esc and the number keys
+  if (G.shopOpen && !G.paused && (garageKey(e.code) || shopKey(e.code))) { e.preventDefault(); return; } // shop menus take F, Esc and the number keys
   if (e.code === 'Escape' || e.code === 'KeyP') { togglePause(); return; }
   if (G.paused) return;
   G.keys[e.code] = true;
@@ -191,7 +193,7 @@ function startGame(fresh, intro = fresh) {
     localStorage.removeItem('haicheng-save');
     G.progress = 0; G.money = 500; G.player.inv = ['fist']; G.player.ammo = {}; G.player.setWeapon('fist');
     const gv = GIVERS[0]; G.player.pos.set(gv.x + 4, groundY(gv.x + 4, gv.z + 4), gv.z + 4); if (G.settings.timeMode === 'fast') G.clock = 17.2;
-    refreshGivers(); resetSide();
+    refreshGivers(); resetGarage(); resetSide();
   }
   G.heroName = $('heroName').value.trim() || '陈龙';
   G.settings.quality = +$('quality').value;
@@ -305,7 +307,7 @@ function step(dt) {
     P.update(h);
     updatePopulation(h);
   }
-  updatePickups(dt, P); updateMissions(dt); updateSide(dt); updateFleet(dt); updateFx(dt);
+  updatePickups(dt, P); updateMissions(dt); updateSide(dt); updateFleet(dt); updateGarage(dt); updateFx(dt);
   // steam rising from street-stall pots near the player
   if ((G.steamT = (G.steamT || 0) - dt) <= 0) { G.steamT = 0.25; const f = P.vehicle ? P.vehicle.pos : P.pos; for (const p of G_steam) if (Math.abs(p[0] - f.x) < 45 && Math.abs(p[2] - f.z) < 45) G.fx.emit({ x: p[0], y: p[1], z: p[2] }, { x: (Math.random() - 0.5) * 0.3, y: 0.7 + Math.random() * 0.4, z: (Math.random() - 0.5) * 0.3 }, [0.92, 0.92, 0.92], 0.22, 0.25, 2.2, { grow: 0.5, drag: 0.6 }); }
   if (G.cine) G.cine(dt);

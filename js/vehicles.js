@@ -167,6 +167,15 @@ export function carModel(type, color) {
   return { root, body, wheels, extra, paint: pm };
 }
 
+// repaint a vehicle: every part that used its body paint takes the new colour
+export function recolor(v, c) {
+  const old = v.model.paint, pm = v.kind === 'boat' ? old.clone() : paint(c);
+  if (v.kind === 'boat') pm.color.setHex(c);
+  if (old === pm) return;
+  v.model.root.traverse((o) => { if (o.isMesh && o.material === old) o.material = pm; });
+  v.model.paint = pm;
+}
+
 // ------------------------------------------------------------ road graph
 const nodes = new Map();
 const nk = (i, j) => i * 100 + j;
@@ -271,6 +280,7 @@ export class Vehicle {
   }
   damage(n, src) {
     if (this.dead) return;
+    n *= this.dmgMul ?? 1; // garage armour
     this.health -= n;
     if (src === G.player) this.lastAttacker = G.player;
     if (src && src !== 'crash' && this.ai && this.mode === 'traffic') this.panic();

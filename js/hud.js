@@ -5,8 +5,9 @@ import { WEAPONS } from './actors.js';
 import { missionBlips as storyBlips, GIVERS } from './missions.js';
 import { sideBlips } from './side.js';
 import { fleetBlips } from './fleet.js';
+import { garageBlips, garagePrompt } from './garage.js';
 import { enterDist } from './vehicles.js';
-const missionBlips = () => [...storyBlips(), ...sideBlips(), ...fleetBlips()];
+const missionBlips = () => [...storyBlips(), ...sideBlips(), ...fleetBlips(), ...garageBlips()];
 import { radioName } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
@@ -99,7 +100,7 @@ export function updateHud(dt) {
     const gv = GIVERS[G.progress];
     if (!G.mission && gv && Math.hypot(P.pos.x - gv.x, P.pos.z - gv.z) < 12) prompt = `走进黄圈开始任务：<b>${gv.name}</b>`;
   } else if (P.vehicle && P.vehicle.speed > 12) prompt = '';
-  if (!prompt) prompt = G.sidePrompt || '';
+  if (!prompt) prompt = G.sidePrompt || garagePrompt();
   $('prompt').innerHTML = prompt; $('prompt').style.display = prompt ? 'block' : 'none';
 }
 
@@ -163,5 +164,5 @@ function drawBigMap(f) {
   g.save(); g.translate(X(f.x), Y(f.z)); g.rotate(-(G.player.vehicle ? G.player.vehicle.heading : G.player.heading) + Math.PI);
   g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.beginPath(); g.moveTo(0, -11); g.lineTo(8, 9); g.lineTo(0, 4); g.lineTo(-8, 9); g.closePath(); g.fill(); g.stroke(); g.restore();
   g.fillStyle = '#fff'; g.font = 'bold 26px "PingFang SC",sans-serif'; g.textAlign = 'left'; g.fillText('海城地图', ox + 16, oy + 36);
-  g.font = '14px "PingFang SC",sans-serif'; g.fillStyle = '#ccc'; g.fillText('按 M 关闭 · 黄色 M = 任务 · 红色 枪 = 枪械店 · 紫色 赛 = 街头赛车 · 蓝色 船 = 快艇码头 · 橙色 直 = 直升机坪 · 白色箭头 = 你', ox + 16, oy + 60);
+  g.font = '14px "PingFang SC",sans-serif'; g.fillStyle = '#ccc'; g.fillText('按 M 关闭 · 黄色 M = 任务 · 红色 枪 = 枪械店 · 紫色 赛 = 街头赛车 · 蓝色 船 = 快艇码头 · 橙色 直 = 直升机坪 · 青色 改 = 改装店 · 绿色 车 = 你的车 · 白色箭头 = 你', ox + 16, oy + 60);
 }
