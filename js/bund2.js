@@ -212,7 +212,7 @@ function flush(scene) {
     g.setAttribute('uv', new THREE.Float32BufferAttribute(o.uv, 2));
     g.setIndex(o.i); g.computeBoundingSphere();
     const m = k === 'glow' ? glowMat() : k[0] === 'f' ? mat(+k.slice(1)) : sm(k);
-    const mesh = new THREE.Mesh(g, m); mesh.castShadow = true; mesh.receiveShadow = true; scene.add(mesh);
+    const mesh = new THREE.Mesh(g, m); mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false; scene.add(mesh);
   }
 }
 
