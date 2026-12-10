@@ -62,7 +62,7 @@ const live = () => set.on && !!SS() && hasZh && (audioVolumes().master ?? 1) * s
 function speak(it) {
   cur = it; G.speaking = !!it.show; it.show?.(); it.t0 = performance.now(); it.started = false;
   const p = profile(it.who), { v, cross } = pickVoice(p), u = new SpeechSynthesisUtterance(it.say);
-  if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'zh-CN';
+  u.lang = 'zh-CN'; if (v) try { u.voice = v; u.lang = v.lang; } catch (e) { /* stale voice object */ }
   u.pitch = Math.min(2, Math.max(0.1, p.pitch * (cross ? (p.sex === 'm' ? 0.75 : 1.25) : 1)));
   u.rate = Math.min(1.6, Math.max(0.6, p.rate * (it.story ? 1 : 1.08)));
   u.volume = Math.min(1, (audioVolumes().master ?? 1) * set.vol * (it.story ? (p.phone ? 0.8 : 1) : 0.3));
