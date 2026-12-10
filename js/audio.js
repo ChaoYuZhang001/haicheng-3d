@@ -1,0 +1,132 @@
+// Fully synthesized audio (WebAudio): engine, gunshots, explosions, siren, horn, radio
+import { G } from './state.js';
+
+let ctx, master, engOsc, engOsc2, engGain, engFilter, sirenOsc, sirenGain, noiseBuf, radio, ambient;
+export function initAudio() {
+  if (ctx) { ctx.resume(); return; }
+  ctx = new (window.AudioContext || window.webkitAudioContext)();
+  master = ctx.createGain(); master.gain.value = 0.6; master.connect(ctx.destination);
+  noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+  const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  // engine
+  engOsc = ctx.createOscillator(); engOsc.type = 'sawtooth';
+  engOsc2 = ctx.createOscillator(); engOsc2.type = 'square';
+  engFilter = ctx.createBiquadFilter(); engFilter.type = 'lowpass'; engFilter.frequency.value = 400;
+  engGain = ctx.createGain(); engGain.gain.value = 0;
+  engOsc.connect(engFilter); engOsc2.connect(engFilter); engFilter.connect(engGain); engGain.connect(master);
+  engOsc.start(); engOsc2.start();
+  // siren
+  sirenOsc = ctx.createOscillator(); sirenOsc.type = 'triangle'; sirenGain = ctx.createGain(); sirenGain.gain.value = 0;
+  sirenOsc.connect(sirenGain); sirenGain.connect(master); sirenOsc.start();
+  // city ambience: filtered noise
+  const amb = ctx.createBufferSource(); amb.buffer = noiseBuf; amb.loop = true;
+  const af = ctx.createBiquadFilter(); af.type = 'lowpass'; af.frequency.value = 300;
+  ambient = ctx.createGain(); ambient.gain.value = 0.05;
+  amb.connect(af); af.connect(ambient); ambient.connect(master); amb.start();
+}
+
+function noise(dur, freq, q, vol, type = 'lowpass', decay = 4) {
+  const s = ctx.createBufferSource(); s.buffer = noiseBuf; s.playbackRate.value = 0.8 + Math.random() * 0.4;
+  const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
+  const g = ctx.createGain(); const t = ctx.currentTime;
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  s.connect(f); f.connect(g); g.connect(master); s.start(t, Math.random()); s.stop(t + dur + 0.05);
+}
+function tone(freq, dur, vol, type = 'sine', slide = 0) {
+  const o = ctx.createOscillator(); o.type = type; o.frequency.value = freq;
+  const g = ctx.createGain(), t = ctx.currentTime;
+  if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(20, freq + slide), t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.05);
+}
+
+export function sfx(name, vol = 1, pos = null) {
+  if (!ctx) return;
+  if (pos && G.player) {
+    const pp = G.player.vehicle ? G.player.vehicle.pos : G.player.pos;
+    const d = Math.hypot(pos.x - pp.x, pos.z - pp.z); vol *= Math.max(0, 1 - d / 120);
+    if (vol < 0.02) return;
+  }
+  switch (name) {
+    case 'pistol': noise(0.25, 1800, 1, 0.9 * vol); tone(140, 0.12, 0.5 * vol, 'square', -90); break;
+    case 'smg': noise(0.12, 2400, 1, 0.6 * vol); tone(180, 0.06, 0.3 * vol, 'square', -100); break;
+    case 'rifle': noise(0.35, 1400, 0.8, 1 * vol); tone(90, 0.2, 0.6 * vol, 'sawtooth', -60); break;
+    case 'shotgun': noise(0.5, 900, 0.7, 1.2 * vol); tone(70, 0.3, 0.7 * vol, 'sawtooth', -40); break;
+    case 'explosion': noise(1.8, 400, 0.5, 1.6 * vol); tone(55, 1.2, 1 * vol, 'sine', -35); break;
+    case 'crash': noise(0.4, 700, 1.5, 0.9 * vol, 'bandpass'); tone(90, 0.25, 0.4 * vol, 'square', -50); break;
+    case 'punch': noise(0.08, 500, 2, 0.6 * vol, 'bandpass'); break;
+    case 'hit': noise(0.06, 3000, 3, 0.25 * vol, 'highpass'); break;
+    case 'splash': noise(1.2, 1200, 0.6, 0.8 * vol); break;
+    case 'horn': tone(392, 0.4, 0.25 * vol, 'square'); tone(494, 0.4, 0.2 * vol, 'square'); break;
+    case 'door': noise(0.12, 900, 4, 0.4 * vol, 'bandpass'); tone(120, 0.1, 0.2 * vol); break;
+    case 'pickup': tone(880, 0.12, 0.25 * vol, 'triangle'); setTimeout(() => tone(1320, 0.18, 0.25 * vol, 'triangle'), 90); break;
+    case 'cash': [1046, 1318, 1568, 2093].forEach((f, i) => setTimeout(() => tone(f, 0.25, 0.2 * vol, 'triangle'), i * 70)); break;
+    case 'mission': [523, 659, 784, 1046, 784, 1046].forEach((f, i) => setTimeout(() => tone(f, 0.35, 0.18 * vol, 'square'), i * 130)); break;
+    case 'fail': [392, 349, 311, 262].forEach((f, i) => setTimeout(() => tone(f, 0.45, 0.2 * vol, 'sawtooth'), i * 200)); break;
+    case 'wanted': tone(660, 0.15, 0.2 * vol, 'square'); setTimeout(() => tone(880, 0.2, 0.2 * vol, 'square'), 140); break;
+    case 'empty': tone(1600, 0.03, 0.15 * vol, 'square'); break;
+    case 'reload': noise(0.05, 2500, 5, 0.3 * vol, 'bandpass'); setTimeout(() => noise(0.06, 1800, 5, 0.35 * vol, 'bandpass'), 400); break;
+    case 'step': noise(0.05, 300, 1, 0.05 * vol); break;
+    case 'checkpoint': tone(1200, 0.15, 0.25 * vol, 'sine'); break;
+  }
+}
+
+export function updateAudio(dt) {
+  if (!ctx) return;
+  const v = G.player?.vehicle;
+  const t = ctx.currentTime;
+  if (v && !v.dead) {
+    const rpm = Math.abs(v.speedF) / v.t.max;
+    const gear = Math.min(4, Math.floor(rpm * 5)), inGear = rpm * 5 - gear;
+    const f = 38 + inGear * 55 + gear * 8 + (G.keys.KeyW ? 10 : 0);
+    engOsc.frequency.setTargetAtTime(f, t, 0.05); engOsc2.frequency.setTargetAtTime(f * 0.5, t, 0.05);
+    engFilter.frequency.setTargetAtTime(300 + rpm * 1400, t, 0.1);
+    engGain.gain.setTargetAtTime(0.09 + rpm * 0.06, t, 0.1);
+  } else engGain.gain.setTargetAtTime(0, t, 0.1);
+  // siren if any police car with siren near
+  let near = 1e9;
+  if (G.wanted > 0) for (const c of G.vehicles) if (c.type === 'police' && c.siren && !c.dead) {
+    const pp = G.player.vehicle ? G.player.vehicle.pos : G.player.pos;
+    near = Math.min(near, Math.hypot(c.pos.x - pp.x, c.pos.z - pp.z));
+  }
+  const sv = near < 160 ? 0.07 * (1 - near / 160) : 0;
+  sirenGain.gain.setTargetAtTime(sv, t, 0.2);
+  sirenOsc.frequency.setTargetAtTime(Math.sin(G.time * 2.2) > 0 ? 960 : 720, t, 0.08);
+  ambient.gain.setTargetAtTime(0.03 + (1 - G.night) * 0.03, t, 1);
+  if (radio) radio.update(t, !!v);
+}
+
+// --- tiny procedural radio: pentatonic melody + bass + drum, plays in cars
+const STATIONS = ['海城流行 FM 97.7', '江南丝竹台 FM 103.7', '电子夜航 FM 88.1', '关闭'];
+export function radioName() { return radio ? STATIONS[radio.st] : STATIONS[0]; }
+export function nextStation() { if (!ctx) return; if (!radio) radio = makeRadio(); radio.st = (radio.st + 1) % STATIONS.length; return STATIONS[radio.st]; }
+function makeRadio() {
+  const out = ctx.createGain(); out.gain.value = 0.0; out.connect(master);
+  const r = { st: 0, next: 0, step: 0, out };
+  const scales = [[0, 2, 4, 7, 9], [0, 2, 5, 7, 9], [0, 3, 5, 7, 10]];
+  const roots = [[57, 53, 55, 52], [62, 60, 57, 55], [45, 45, 48, 43]];
+  const bpm = [104, 76, 124];
+  const mel = []; for (let i = 0; i < 64; i++) mel.push(Math.random() < 0.7 ? (Math.random() * 7) | 0 : -1);
+  const note = (m, dur, vol, type, when) => {
+    const o = ctx.createOscillator(); o.type = type; o.frequency.value = 440 * Math.pow(2, (m - 69) / 12);
+    const g = ctx.createGain(); g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(vol, when + 0.01); g.gain.exponentialRampToValueAtTime(0.001, when + dur);
+    o.connect(g); g.connect(out); o.start(when); o.stop(when + dur + 0.05);
+  };
+  const kick = (when) => { const o = ctx.createOscillator(); o.frequency.setValueAtTime(140, when); o.frequency.exponentialRampToValueAtTime(40, when + 0.15); const g = ctx.createGain(); g.gain.setValueAtTime(0.6, when); g.gain.exponentialRampToValueAtTime(0.001, when + 0.2); o.connect(g); g.connect(out); o.start(when); o.stop(when + 0.25); };
+  const hat = (when) => { const s = ctx.createBufferSource(); s.buffer = noiseBuf; const f = ctx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 7000; const g = ctx.createGain(); g.gain.setValueAtTime(0.12, when); g.gain.exponentialRampToValueAtTime(0.001, when + 0.05); s.connect(f); f.connect(g); g.connect(out); s.start(when, Math.random()); s.stop(when + 0.06); };
+  r.update = (t, inCar) => {
+    out.gain.setTargetAtTime(inCar && r.st < 3 ? 0.22 : 0, t, 0.3);
+    if (r.st >= 3 || !inCar) { r.next = t; return; }
+    const spb = 60 / bpm[r.st] / 2;
+    while (r.next < t + 0.2) {
+      const w = Math.max(r.next, t), s = r.step, bar = Math.floor(s / 8) % 4, root = roots[r.st][bar], sc = scales[r.st];
+      const deg = mel[s % 64];
+      if (deg >= 0) { const m = root + 12 + sc[deg % 5] + (deg >= 5 ? 12 : 0); note(m, spb * (r.st === 1 ? 2.5 : 1.5), r.st === 1 ? 0.12 : 0.08, r.st === 1 ? 'triangle' : r.st === 2 ? 'sawtooth' : 'square', w); }
+      if (s % 2 === 0) note(root - 12 + (s % 8 === 4 ? 7 : 0), spb * 1.8, 0.16, r.st === 1 ? 'sine' : 'triangle', w);
+      if (r.st !== 1) { if (s % 4 === 0) kick(w); hat(w); }
+      r.step++; r.next += spb;
+    }
+  };
+  return r;
+}
+export function ensureRadio() { if (ctx && !radio) radio = makeRadio(); }

@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>海城风云 · 3D 开放世界动作冒险</title>
+<meta name="description" content="以上海为原型的浏览器 3D 开放世界动作冒险游戏：外滩、陆家嘴、黄浦江，驾驶、枪战、警察追捕与主线剧情。">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="game"></div>
+
+<div id="loading"><div class="logo">海城<span>风云</span></div><div class="bar"><i></i></div><div id="loadtxt">正在加载引擎…</div></div>
+
+<div id="menu">
+  <div class="menu-card">
+    <div class="logo">海城<span>风云</span></div>
+    <div class="tag">HAICHENG STORIES · 一座以上海为原型的开放世界</div>
+    <p class="story">三年前，父亲死于一场"意外"。如今你回到海城——外滩的钟声、陆家嘴的灯火、老城厢的面馆都还在，<br>黑虎帮和他们背后的华盛集团也还在。</p>
+    <label>主角名字 <input id="heroName" value="陈龙" maxlength="6"></label>
+    <label>画质 <select id="quality"><option value="0">流畅（无阴影）</option><option value="1">均衡</option><option value="2">高画质</option></select></label>
+    <div class="btns"><button id="btnContinue">继续游戏</button><button id="btnNew" class="sec">新游戏</button></div>
+    <div id="continueInfo"></div>
+    <div class="keys"><b>WASD</b> 移动/驾驶 · <b>鼠标</b> 视角 · <b>左键</b> 攻击 · <b>右键</b> 瞄准 · <b>Shift</b> 冲刺 · <b>空格</b> 跳/手刹 · <b>F</b> 上下车 · <b>Q/E/1-5</b> 武器 · <b>R</b> 换弹 · <b>M</b> 地图 · <b>T</b> 电台 · <b>Esc</b> 暂停</div>
+    <div class="note">原创作品，所有人物、帮派、公司均为虚构。画质改动需在暂停菜单"应用并重载"。</div>
+  </div>
+</div>
+
+<div id="pause"><div class="menu-card small">
+  <div class="logo">暂停</div>
+  <label>鼠标灵敏度 <input id="sens" type="range" min="0.3" max="2.5" step="0.1" value="1"></label>
+  <div class="btns"><button id="btnResume">继续</button><button id="btnReload" class="sec">应用画质并重载</button></div>
+  <div class="keys"><b>WASD</b> 移动/驾驶 · <b>鼠标</b> 视角 · <b>左键</b> 攻击 · <b>右键</b> 瞄准 · <b>Shift</b> 冲刺 · <b>空格</b> 跳/手刹 · <b>F</b> 上下车/抢车 · <b>Q/E/滚轮</b> 换武器 · <b>R</b> 换弹 · <b>M</b> 地图 · <b>T</b> 换电台 · <b>H</b> 喇叭 · <b>C</b> 视角回正</div>
+</div></div>
+
+<div id="hud" style="display:none">
+  <div id="topright">
+    <div id="clock">12:00</div>
+    <div id="money">¥0</div>
+    <div id="wanted"></div>
+    <div id="weapon"></div>
+  </div>
+  <div id="radarwrap"><canvas id="minimap" width="220" height="220"></canvas>
+    <div class="bars"><div class="b hp"><i id="hp"></i></div><div class="b ar"><i id="ar"></i></div></div>
+  </div>
+  <div class="stam"><i id="stamina"></i></div>
+  <div id="area"></div>
+  <div id="objective"></div>
+  <div id="subtitle"></div>
+  <div id="banner"></div>
+  <div id="toast"></div>
+  <div id="prompt"></div>
+  <div id="speedo"></div>
+  <div id="timer"></div>
+  <div id="crosshair"></div>
+  <div id="fps"></div>
+  <canvas id="bigmap"></canvas>
+  <div id="hurt"></div>
+  <div id="wasted">住院了</div>
+  <div id="stick"><div id="knob"></div></div>
+  <div class="touchpad"><div class="tbtn" id="tFire">射击</div><div class="tbtn" id="tEnter">上车</div><div class="tbtn" id="tJump">跳/刹</div><div class="tbtn" id="tWeapon">武器</div><div class="tbtn" id="tMap">地图</div></div>
+</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

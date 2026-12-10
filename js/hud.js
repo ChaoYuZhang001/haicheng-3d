@@ -1,0 +1,133 @@
+// HUD: minimap/radar, full map, health/armor, wanted stars, weapon, subtitles, banners
+import { G, clamp } from './state.js';
+import { XR, ZR, BRIDGES, isPedEdge, blocks, areaName, RIVER, parks } from './world.js';
+import { WEAPONS } from './actors.js';
+import { missionBlips, GIVERS } from './missions.js';
+import { radioName } from './audio.js';
+
+const $ = (id) => document.getElementById(id);
+let mapCanvas, mm, mmx, big, bigx;
+
+// pre-render city map to an offscreen canvas (1px = 1m / scale)
+function renderMap() {
+  const S = 1600, c = document.createElement('canvas'); c.width = c.height = S;
+  const g = c.getContext('2d'), k = S / 1600, X = (x) => (x + 800) * k, Z = (z) => (z + 800) * k;
+  g.fillStyle = '#1d2228'; g.fillRect(0, 0, S, S);
+  for (const b of blocks) {
+    g.fillStyle = b.dist === 'park' || b.dist === 'square' ? '#2f4a2c' : b.dist === 'lujiazui' || b.dist === 'cbd' ? '#2d3640' : b.dist === 'bund' ? '#3b3528' : b.dist === 'oldtown' || b.dist === 'shikumen' ? '#3a2e2a' : '#2a2f35';
+    g.fillRect(X(b.x0), Z(b.z0), b.w * k, b.d * k);
+  }
+  g.fillStyle = '#2d5c7a'; g.fillRect(X(-RIVER), 0, RIVER * 2 * k, S);
+  g.fillStyle = '#6c7178';
+  for (const x of XR) g.fillRect(X(x - 11), Z(-770 - 11), 22 * k, 1540 * k);
+  for (const z of ZR) for (let i = 0; i < XR.length - 1; i++) {
+    if (XR[i] === -100 && !BRIDGES.includes(z)) continue;
+    g.fillStyle = isPedEdge(z, XR[i], XR[i + 1]) ? '#8a7a5a' : '#6c7178';
+    g.fillRect(X(XR[i]), Z(z - 11), (XR[i + 1] - XR[i]) * k, 22 * k);
+  }
+  g.font = 'bold 22px "PingFang SC","Microsoft YaHei",sans-serif'; g.fillStyle = 'rgba(255,255,255,0.55)'; g.textAlign = 'center';
+  for (const [t, x, z] of [['外滩', -150, -300], ['南京路', -260, -125], ['人民广场', -485, -80], ['静安', -620, -200], ['新天地', -300, 55], ['老城厢', -250, 260], ['虹口', -300, -620], ['徐汇', -620, 400], ['陆家嘴', 265, -220], ['世纪公园', 595, -40], ['张江', 600, 200], ['世博园', 220, 450], ['外高桥码头', 650, 600], ['黄浦江', 0, 700]]) g.fillText(t, X(x), Z(z));
+  return c;
+}
+
+export function initHud() {
+  mapCanvas = renderMap();
+  mm = $('minimap'); mmx = mm.getContext('2d');
+  big = $('bigmap'); bigx = big.getContext('2d');
+  G.toast = toast; G.subtitle = subtitle; G.banner = banner; G.objective = (t) => { $('objective').innerHTML = t; $('objective').style.display = t ? 'block' : 'none'; };
+  G.bubble = (p, t) => subtitle('路人', t, 1.6);
+  G.radioName = radioName;
+}
+
+let toastT = 0, subT = 0, banT = 0;
+function toast(t) { const e = $('toast'); e.textContent = t; e.style.opacity = 1; toastT = 3; }
+function subtitle(who, text, t = 4) { const e = $('subtitle'); e.innerHTML = `<b>${who}：</b>${text}`; e.style.opacity = 1; subT = t; }
+function banner(title, sub, color = '#fff') { const e = $('banner'); e.innerHTML = `<div style="color:${color}">${title}</div><small>${sub || ''}</small>`; e.style.opacity = 1; e.style.transform = 'translate(-50%,-50%) scale(1)'; banT = 4; }
+
+const pad = (n) => String(n).padStart(2, '0');
+let lastArea = '';
+export function updateHud(dt) {
+  const P = G.player, f = P.vehicle ? P.vehicle.pos : P.pos;
+  toastT -= dt; if (toastT < 0) $('toast').style.opacity = 0;
+  subT -= dt; if (subT < 0) $('subtitle').style.opacity = 0;
+  banT -= dt; if (banT < 0) { $('banner').style.opacity = 0; $('banner').style.transform = 'translate(-50%,-50%) scale(0.9)'; }
+  G.hurtFlash = Math.max(0, (G.hurtFlash || 0) - dt);
+  $('hurt').style.opacity = Math.min(1, G.hurtFlash * 3 + (P.health < 30 && !P.dead ? 0.35 + Math.sin(G.time * 6) * 0.15 : 0));
+  $('money').textContent = '¥' + G.money.toLocaleString();
+  const hh = Math.floor(G.clock), mn = Math.floor((G.clock % 1) * 60);
+  $('clock').textContent = `${pad(hh)}:${pad(mn)}`;
+  $('hp').style.width = clamp(P.health, 0, 100) + '%';
+  $('ar').style.width = clamp(P.armor, 0, 100) + '%';
+  $('ar').parentElement.style.display = P.armor > 0 ? 'block' : 'none';
+  let stars = '';
+  for (let i = 0; i < 5; i++) stars += `<span class="${i < G.wanted ? (G.evading && Math.floor(G.time * 3) % 2 ? 'on blink' : 'on') : ''}">★</span>`;
+  $('wanted').innerHTML = stars; $('wanted').style.visibility = G.wanted > 0 ? 'visible' : 'hidden';
+  const w = WEAPONS[P.weapon];
+  $('weapon').innerHTML = `<div class="wname">${w.name}</div>` + (w.mag ? `<div class="ammo">${P.reloadT > 0 ? '换弹中…' : `${P.clip[P.weapon] ?? 0}<small> / ${Math.max(0, (P.ammo[P.weapon] || 0) - (P.clip[P.weapon] || 0))}</small>`}</div>` : '');
+  const area = areaName(f.x, f.z);
+  if (area !== lastArea) { lastArea = area; const e = $('area'); e.textContent = area; e.style.opacity = 1; setTimeout(() => (e.style.opacity = 0), 3500); }
+  if (P.vehicle) { $('speedo').style.display = 'block'; $('speedo').innerHTML = `${Math.round(Math.abs(P.vehicle.speedF) * 3.6)}<small> km/h</small><div class="vh">${P.vehicle.t.name} · 车况 ${Math.max(0, Math.round(P.vehicle.health / (P.vehicle.type === 'bus' ? 20 : 10)))}%</div><div class="radio">📻 ${radioName()}</div>`; }
+  else $('speedo').style.display = 'none';
+  $('timer').style.display = G.timer != null ? 'block' : 'none';
+  if (G.timer != null) { const t = Math.max(0, G.timer); $('timer').textContent = `${Math.floor(t / 60)}:${pad(Math.floor(t % 60))}`; }
+  $('crosshair').style.display = (P.aiming && !P.vehicle) || (P.vehicle && G.mouse.right) ? 'block' : 'none';
+  $('crosshair').classList.toggle('hit', (G.hitMarker = (G.hitMarker || 0) - dt) > 0);
+  $('stamina').style.width = P.stamina * 100 + '%';
+  $('stamina').parentElement.style.opacity = P.stamina < 0.99 ? 1 : 0;
+  drawRadar(f);
+  if (G.showMap) drawBigMap(f);
+  // prompt
+  let prompt = '';
+  if (!P.vehicle && !P.dead) {
+    const v = G.vehicles.find((v) => !v.dead && !v.locked && v.pos.distanceTo(P.pos) < 5);
+    if (v) prompt = `<kbd>F</kbd> ${v.driver ? '抢车' : '上车'}（${v.t.name}）`;
+    const gv = GIVERS[G.progress];
+    if (!G.mission && gv && Math.hypot(P.pos.x - gv.x, P.pos.z - gv.z) < 12) prompt = `走进黄圈开始任务：<b>${gv.name}</b>`;
+  } else if (P.vehicle && P.vehicle.speed > 12) prompt = '';
+  $('prompt').innerHTML = prompt; $('prompt').style.display = prompt ? 'block' : 'none';
+}
+
+function drawRadar(f) {
+  const g = mmx, S = mm.width, R = S / 2, scale = G.player.vehicle ? 1.1 : 1.6; // px per m
+  g.save(); g.clearRect(0, 0, S, S);
+  g.beginPath(); g.arc(R, R, R, 0, 7); g.clip();
+  g.fillStyle = '#1d2228'; g.fillRect(0, 0, S, S);
+  const rot = G.player.yaw - Math.PI; // camera forward points up
+  g.translate(R, R); g.rotate(rot);
+  g.drawImage(mapCanvas, (-800 - f.x) * scale, (-800 - f.z) * scale, 1600 * scale, 1600 * scale);
+  g.rotate(-rot); g.translate(-R, -R);
+  const c = Math.cos(rot), s = Math.sin(rot);
+  const tx = (x, z) => R + ((x - f.x) * c - (z - f.z) * s) * scale, ty = (x, z) => R + ((x - f.x) * s + (z - f.z) * c) * scale;
+  // blips need both coords: wrap
+  const blips = missionBlips();
+  for (const b of blips) {
+    let x = tx(b.x, b.z), y = ty(b.x, b.z); const dx = x - R, dy = y - R, d = Math.hypot(dx, dy);
+    if (d > R - 9) { x = R + dx / d * (R - 9); y = R + dy / d * (R - 9); }
+    g.fillStyle = b.color; g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.arc(x, y, b.label ? 8 : 6, 0, 7); g.fill(); g.stroke();
+    if (b.label) { g.fillStyle = '#000'; g.font = 'bold 11px sans-serif'; g.textAlign = 'center'; g.fillText(b.label, x, y + 4); }
+  }
+  if (G.wanted) for (const v of G.vehicles) if (v.type === 'police' && !v.dead) { g.fillStyle = Math.floor(G.time * 4) % 2 ? '#ff3030' : '#3060ff'; g.beginPath(); g.arc(tx(v.pos.x, v.pos.z), ty(v.pos.x, v.pos.z), 4, 0, 7); g.fill(); }
+  for (const p of G.peds) if ((p.missionEnemy || (p.role === 'cop' && G.wanted)) && !p.dead) { g.fillStyle = p.role === 'cop' ? '#4f7dff' : '#ff4040'; g.fillRect(tx(p.pos.x, p.pos.z) - 2, ty(p.pos.x, p.pos.z) - 2, 4, 4); }
+  // player arrow
+  g.translate(R, R); g.rotate(-(G.player.vehicle ? G.player.vehicle.heading : G.player.heading) + G.player.yaw);
+  g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = 1.5;
+  g.beginPath(); g.moveTo(0, -9); g.lineTo(6, 7); g.lineTo(0, 3); g.lineTo(-6, 7); g.closePath(); g.fill(); g.stroke();
+  g.restore();
+  // north marker
+  const px = R + Math.sin(rot) * (R - 10), py = R - Math.cos(rot) * (R - 10);
+  g.fillStyle = '#fff'; g.font = 'bold 12px sans-serif'; g.textAlign = 'center'; g.fillText('N', px, py + 4);
+  if (G.wanted) { g.strokeStyle = Math.floor(G.time * 4) % 2 ? 'rgba(255,40,40,0.9)' : 'rgba(40,90,255,0.9)'; g.lineWidth = 5; g.beginPath(); g.arc(R, R, R - 2.5, 0, 7); g.stroke(); }
+}
+
+function drawBigMap(f) {
+  const g = bigx, W = big.width = big.clientWidth, H = big.height = big.clientHeight;
+  const S = Math.min(W, H) * 0.95, ox = (W - S) / 2, oy = (H - S) / 2, k = S / 1600;
+  g.fillStyle = 'rgba(8,10,14,0.92)'; g.fillRect(0, 0, W, H);
+  g.drawImage(mapCanvas, ox, oy, S, S);
+  const X = (x) => ox + (x + 800) * k, Y = (z) => oy + (z + 800) * k;
+  for (const b of missionBlips()) { g.fillStyle = b.color; g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.arc(X(b.x), Y(b.z), 9, 0, 7); g.fill(); g.stroke(); if (b.label) { g.fillStyle = '#000'; g.font = 'bold 12px sans-serif'; g.textAlign = 'center'; g.fillText('M', X(b.x), Y(b.z) + 4); } }
+  g.save(); g.translate(X(f.x), Y(f.z)); g.rotate(-(G.player.vehicle ? G.player.vehicle.heading : G.player.heading) + Math.PI);
+  g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.beginPath(); g.moveTo(0, -11); g.lineTo(8, 9); g.lineTo(0, 4); g.lineTo(-8, 9); g.closePath(); g.fill(); g.stroke(); g.restore();
+  g.fillStyle = '#fff'; g.font = 'bold 26px "PingFang SC",sans-serif'; g.textAlign = 'left'; g.fillText('海城地图', ox + 16, oy + 36);
+  g.font = '14px "PingFang SC",sans-serif'; g.fillStyle = '#ccc'; g.fillText('按 M 关闭 · 黄色 M = 任务 · 白色箭头 = 你', ox + 16, oy + 60);
+}

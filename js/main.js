@@ -1,0 +1,233 @@
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { G } from './state.js';
+import { buildCity, finalizeCity, groundY } from './world.js';
+import { buildLandmarks, makeSigns } from './landmarks.js';
+import { initEnv, updateEnv } from './env.js';
+import { initFx, updateFx, updatePickups, addPickup } from './fx.js';
+import { Player } from './player.js';
+import { updatePopulation, spawnTraffic, spawnParked } from './spawn.js';
+import { initMissions, updateMissions, onPlayerDied, GIVERS, MISSION_TITLES, refreshGivers } from './missions.js';
+import { initHud, updateHud } from './hud.js';
+import { initAudio, updateAudio, nextStation, sfx } from './audio.js';
+import { headMat, tailMat } from './vehicles.js';
+
+const $ = (id) => document.getElementById(id);
+const status = (t) => { $('loadtxt').textContent = t; };
+const tick = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+
+// ------------------------------------------------------------ settings
+const saved = JSON.parse(localStorage.getItem('haicheng-save') || 'null');
+const isMobile = /Android|iPhone|iPad/i.test(navigator.userAgent);
+G.settings = { quality: saved?.quality ?? (isMobile ? 0 : 1), sens: saved?.sens ?? 1 };
+G.save = () => localStorage.setItem('haicheng-save', JSON.stringify({ progress: G.progress, money: G.money, quality: G.settings.quality, sens: G.settings.sens, inv: G.player.inv, ammo: G.player.ammo, clock: G.clock }));
+
+async function boot() {
+  const q = G.settings.quality;
+  const renderer = new THREE.WebGLRenderer({ antialias: q < 2, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, q > 1 ? 2 : q > 0 ? 1.25 : 1));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.shadowMap.enabled = q > 0; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.6;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  $('game').appendChild(renderer.domElement);
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.2, 9000);
+  Object.assign(G, { renderer, scene, camera });
+
+  status('正在生成城市街区…'); await tick();
+  buildCity(scene);
+  status('正在建造地标建筑…'); await tick();
+  buildLandmarks(scene);
+  finalizeCity(scene); makeSigns(scene);
+  status('正在布置天空与黄浦江…'); await tick();
+  initEnv(scene, renderer, q); initFx(scene);
+
+  // composer with bloom
+  const composer = new EffectComposer(renderer);
+  composer.addPass(new RenderPass(scene, camera));
+  const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.5, 0.5, 0.85);
+  if (q > 0) composer.addPass(bloom);
+  composer.addPass(new OutputPass());
+  G.composer = composer; G.bloom = bloom;
+
+  status('正在召唤市民与车流…'); await tick();
+  const start = GIVERS[0];
+  G.player = new Player(start.x + 6, start.z + 4);
+  G.player.yaw = Math.PI * 0.5;
+  if (saved) {
+    G.progress = saved.progress || 0; G.money = saved.money ?? 500; G.clock = saved.clock ?? 12.5;
+    for (const w of saved.inv || []) if (w !== 'fist') G.player.give(w, saved.ammo?.[w] || 30);
+  }
+  // put the player near the current mission giver
+  const gv = GIVERS[Math.min(G.progress, GIVERS.length - 1)];
+  G.player.pos.set(gv.x + 4, 0, gv.z + 4); G.player.pos.y = groundY(gv.x + 4, gv.z + 4);
+
+  initMissions(); initHud();
+  // parked cars + world pickups
+  spawnParked(-330, -92, 0, 'sports'); spawnParked(-100, -470, Math.PI, 'sedan'); spawnParked(100, -60, 0, 'suv');
+  spawnParked(210, 120, Math.PI, 'police'); spawnParked(-540, 200, 0, 'sports'); spawnParked(430, 300, 0, 'van');
+  for (const [k, x, z, a] of [['pistol', -440, -60, 48], ['smg', -150, -470, 90], ['shotgun', 300, -60, 24], ['rifle', -660, 640, 90], ['health', -310, -220, 0], ['health', 220, -330, 0], ['armor', -95, -500, 0], ['armor', 556, 300, 0], ['health', -150, 200, 0], ['smg', 556, 120, 90]])
+    addPickup(k, x, 0.15, z, a, 60);
+  for (let i = 0; i < 26; i++) spawnTraffic(15, 220);
+
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight); composer.setSize(window.innerWidth, window.innerHeight);
+  });
+  // warmup render (compile shaders)
+  G.player.updateCamera(0.016); updateEnv(0, G.player.pos);
+  renderer.compile(scene, camera);
+  status('准备就绪'); await tick();
+  $('loading').style.display = 'none';
+  $('menu').style.display = 'flex';
+  $('continueInfo').textContent = G.progress > 0 ? `进度：${MISSION_TITLES[G.progress] ? '下一个任务：' + MISSION_TITLES[G.progress] : '主线已通关'} · ¥${G.money}` : '';
+  $('quality').value = String(G.settings.quality);
+  loop();
+}
+
+// ------------------------------------------------------------ input
+const canvasLock = () => document.body.requestPointerLock?.();
+addEventListener('keydown', (e) => {
+  if (e.code === 'Tab') e.preventDefault();
+  if (!G.started) return;
+  if (e.code === 'Escape' || e.code === 'KeyP') { togglePause(); return; }
+  if (G.paused) return;
+  G.keys[e.code] = true;
+  if (e.code === 'KeyF' || e.code === 'Enter') G.player.tryEnter();
+  if (e.code === 'KeyM') { G.showMap = !G.showMap; $('bigmap').style.display = G.showMap ? 'block' : 'none'; }
+  if (e.code === 'KeyR') G.player.startReload();
+  if (e.code === 'KeyQ') G.player.cycle(-1);
+  if (e.code === 'KeyE') G.player.cycle(1);
+  if (e.code === 'KeyT' && G.player.vehicle) G.toast(`电台：${nextStation()}`);
+  if (/^Digit[1-5]$/.test(e.code)) { const w = ['fist', 'pistol', 'smg', 'shotgun', 'rifle'][+e.code[5] - 1]; if (G.player.inv.includes(w)) G.player.setWeapon(w); }
+  if (e.code === 'KeyC' && G.player.vehicle) { G.player.yaw = G.player.vehicle.heading; }
+});
+addEventListener('keyup', (e) => { G.keys[e.code] = false; });
+addEventListener('mousemove', (e) => { if (document.pointerLockElement && !G.paused) { G.mouse.dx += e.movementX; G.mouse.dy += e.movementY; } });
+addEventListener('mousedown', (e) => {
+  if (!G.started || G.paused) return;
+  if (!document.pointerLockElement) { canvasLock(); return; }
+  if (e.button === 0) G.mouse.down = true; if (e.button === 2) G.mouse.right = true;
+});
+addEventListener('mouseup', (e) => { if (e.button === 0) G.mouse.down = false; if (e.button === 2) G.mouse.right = false; });
+addEventListener('contextmenu', (e) => e.preventDefault());
+addEventListener('wheel', (e) => { if (G.started && !G.paused && !G.player.vehicle) G.player.cycle(e.deltaY > 0 ? 1 : -1); });
+document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && G.started && !G.paused && !isMobile) togglePause(true); });
+
+function togglePause(force) {
+  G.paused = force ?? !G.paused;
+  $('pause').style.display = G.paused ? 'flex' : 'none';
+  if (!G.paused) { canvasLock(); } else { document.exitPointerLock?.(); G.keys = {}; G.mouse.down = G.mouse.right = false; }
+}
+function startGame(fresh) {
+  initAudio();
+  if (fresh) {
+    localStorage.removeItem('haicheng-save');
+    G.progress = 0; G.money = 500; G.player.inv = ['fist']; G.player.ammo = {}; G.player.setWeapon('fist');
+    const gv = GIVERS[0]; G.player.pos.set(gv.x + 4, groundY(gv.x + 4, gv.z + 4), gv.z + 4); G.clock = 17.2;
+    refreshGivers();
+  }
+  G.heroName = $('heroName').value.trim() || '陈龙';
+  G.settings.quality = +$('quality').value;
+  $('menu').style.display = 'none'; $('hud').style.display = 'block';
+  G.started = true; G.paused = false; canvasLock();
+  G.banner(fresh || G.progress === 0 ? '海城风云' : '欢迎回来', `${G.heroName} · 走进黄色光圈开始任务`, '#ffd23b');
+  G.save();
+}
+$('btnNew').onclick = () => startGame(true);
+$('btnContinue').onclick = () => startGame(false);
+$('btnResume').onclick = () => togglePause(false);
+$('quality').onchange = () => { G.settings.quality = +$('quality').value; G.save(); };
+$('sens').oninput = () => { G.settings.sens = +$('sens').value; };
+$('btnReload').onclick = () => { G.save(); location.reload(); };
+
+// mobile touch controls
+if (isMobile) {
+  document.body.classList.add('touch');
+  const stick = $('stick'), knob = $('knob');
+  let sid = null, sx = 0, sy = 0, lid = null, lx = 0, ly = 0;
+  addEventListener('touchstart', (e) => {
+    for (const t of e.changedTouches) {
+      if (t.target.closest('.tbtn') || t.target.closest('#menu') || t.target.closest('#pause')) continue;
+      if (t.clientX < innerWidth / 2 && sid === null) { sid = t.identifier; sx = t.clientX; sy = t.clientY; stick.style.left = sx - 60 + 'px'; stick.style.top = sy - 60 + 'px'; stick.style.display = 'block'; }
+      else if (lid === null) { lid = t.identifier; lx = t.clientX; ly = t.clientY; }
+    }
+  }, { passive: true });
+  addEventListener('touchmove', (e) => {
+    for (const t of e.changedTouches) {
+      if (t.identifier === sid) {
+        const dx = t.clientX - sx, dy = t.clientY - sy, d = Math.min(50, Math.hypot(dx, dy)), a = Math.atan2(dy, dx);
+        knob.style.transform = `translate(${Math.cos(a) * d}px,${Math.sin(a) * d}px)`;
+        G.keys.KeyW = dy < -15; G.keys.KeyS = dy > 15; G.keys.KeyA = dx < -15; G.keys.KeyD = dx > 15; G.keys.ShiftLeft = d > 45;
+      } else if (t.identifier === lid) { G.mouse.dx += (t.clientX - lx) * 2; G.mouse.dy += (t.clientY - ly) * 2; lx = t.clientX; ly = t.clientY; }
+    }
+  }, { passive: true });
+  addEventListener('touchend', (e) => {
+    for (const t of e.changedTouches) {
+      if (t.identifier === sid) { sid = null; stick.style.display = 'none'; knob.style.transform = ''; G.keys.KeyW = G.keys.KeyS = G.keys.KeyA = G.keys.KeyD = G.keys.ShiftLeft = false; }
+      if (t.identifier === lid) lid = null;
+    }
+  });
+  const bind = (id, down, up) => { const b = $(id); b.addEventListener('touchstart', (e) => { e.preventDefault(); down(); }); b.addEventListener('touchend', (e) => { e.preventDefault(); up?.(); }); };
+  bind('tFire', () => { G.mouse.down = true; G.mouse.right = true; }, () => { G.mouse.down = false; G.mouse.right = false; });
+  bind('tEnter', () => G.player.tryEnter());
+  bind('tJump', () => { G.keys.Space = true; }, () => { G.keys.Space = false; });
+  bind('tWeapon', () => G.player.cycle(1));
+  bind('tMap', () => { G.showMap = !G.showMap; $('bigmap').style.display = G.showMap ? 'block' : 'none'; });
+}
+
+// ------------------------------------------------------------ death / respawn
+G.onPlayerDeath = () => {
+  onPlayerDied();
+  const fee = Math.min(G.money, 300 + G.wanted * 200);
+  setTimeout(() => {
+    $('wasted').style.opacity = 1;
+    setTimeout(() => {
+      G.money -= fee;
+      const P = G.player; P.dead = false; P.health = 100; P.armor = 0; P.h.body.rotation.x = 0; P.h.body.position.y = 0.95;
+      const near = [[-545, -60], [545, 120], [-210, 330], [105, -330]].reduce((m, h) => (Math.hypot(h[0] - P.pos.x, h[1] - P.pos.z) < Math.hypot(m[0] - P.pos.x, m[1] - P.pos.z) ? h : m));
+      P.pos.set(near[0], groundY(near[0], near[1]), near[1]); P.vel.set(0, 0, 0);
+      G.setWanted(0); $('wasted').style.opacity = 0;
+      G.toast(`医院治疗费 -¥${fee}`);
+    }, 3500);
+  }, 600);
+};
+
+// ------------------------------------------------------------ loop
+let last = performance.now(), fpsT = 0, frames = 0;
+function loop() {
+  requestAnimationFrame(loop);
+  const now = performance.now();
+  let dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (!G.started || G.paused) { G.composer.render(); return; }
+  step(dt);
+  G.composer.render();
+  frames++; fpsT += dt; if (fpsT > 1) { $('fps').textContent = frames + ' FPS'; frames = 0; fpsT = 0; }
+  if (Math.floor(G.time) % 30 === 0 && Math.floor(G.time - dt) % 30 !== 0) G.save();
+}
+// one simulation frame (also used by automated tests)
+function step(dt) {
+  G.time += dt; G.dt = dt;
+  const P = G.player;
+  // fixed-step simulation for stability
+  const steps = Math.ceil(dt / 0.02), h = dt / steps;
+  for (let i = 0; i < steps; i++) {
+    P.update(h);
+    updatePopulation(h);
+  }
+  updatePickups(dt, P); updateMissions(dt); updateFx(dt);
+  if (G.debugCam) { G.camera.position.copy(G.debugCam.p); G.camera.lookAt(G.debugCam.t); G.camera.fov = G.debugCam.fov || 60; G.camera.updateProjectionMatrix(); }
+  else P.updateCamera(dt);
+  updateEnv(dt, G.debugCam ? G.debugCam.t : P.vehicle ? P.vehicle.pos : P.pos);
+  headMat.emissiveIntensity = 0.3 + G.night * 3; tailMat.emissiveIntensity = 0.3 + G.night * 1.8;
+  if (G.bloom) G.bloom.strength = 0.25 + G.night * 0.7;
+  updateHud(dt); updateAudio(dt);
+}
+G.step = (seconds, dt = 1 / 30) => { for (let t = 0; t < seconds; t += dt) step(dt); };
+
+boot().catch((e) => { console.error(e); status('加载失败：' + e.message); });
+window.G = G;
