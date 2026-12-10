@@ -226,9 +226,7 @@ function skyRing(scene) {
 
 export function buildLandmarks(scene) {
   pearlTower(scene, 155, -165);
-  pagodaTower(scene, 265, -165);
-  twistTower(scene, 265, -275);
-  openerTower(scene, 375, -165);
+  // the three supertalls are built by skyline2.js (block overrides)
   const hands = bundLandmarks(scene);
   peopleSquare(scene);
   expoPavilion(scene);

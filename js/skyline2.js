@@ -1,5 +1,6 @@
 // Lujiazui skyline: three supertalls plus the Pudong CBD blocks around them.
 import * as THREE from 'three';
+import { beacons } from './landmarks.js';
 import { BLOCK_OVERRIDE, addBox, addCircle, bld, instances, CURB, onRoad } from './world.js';
 
 const Y = CURB;
@@ -61,7 +62,7 @@ function twist(x, z, H) {
   add('gA', g, x, Y + H / 2, z);
   add('crown', cyl(3.2, 16, 14, 24), x, Y + H + 7, z);
   add('crown', cyl(0.5, 1.6, 22, 8), x, Y + H + 25, z);
-  addCircle(x, z, 26, H + 40);
+  addCircle(x, z, 26, H + 40); beacons.push(new THREE.Vector3(x, Y + H + 38, z));
   bld('plaza').top(x, z, 74, 74, Y + 0.02);
   bld('stone').walls(x, z, 74, 74, Y, 6, [16, 14]); addBox(x - 37, x + 37, z - 37, z + 37, Y + 6);
 }
@@ -85,7 +86,7 @@ function opener(x, z, H) {
   }
   add('crown', box(W1 + 3, 4, D1 * 0.7), x, Y + H + 2, z);
   addBox(x - W0 / 2, x + W0 / 2, z - D0 / 2, z + D0 / 2, H * cut0);
-  addCircle(x, z, 5, H + 6);
+  addCircle(x, z, 5, H + 6); beacons.push(new THREE.Vector3(x, Y + H + 6, z));
   bld('plaza').top(x, z, 70, 70, Y + 0.02);
   bld('stone').walls(x, z, 70, 70, Y, 8, [16, 14]); addBox(x - 35, x + 35, z - 35, z + 35, Y + 8);
 }
@@ -106,7 +107,7 @@ function pagoda(x, z, H) {
   }
   add('steel', new THREE.ConeGeometry(w * 0.85, 26, 4), x, y + 13, z);
   add('steel', cyl(0.35, 0.9, 34, 6), x, y + 40, z);
-  addCircle(x, z, 16, y + 60);
+  addCircle(x, z, 16, y + 60); beacons.push(new THREE.Vector3(x, y + 58, z));
   bld('plaza').top(x, z, 64, 64, Y + 0.02);
   bld('stone').walls(x, z, 64, 64, Y, 5, [16, 14]); addBox(x - 32, x + 32, z - 32, z + 32, Y + 5);
 }
@@ -173,7 +174,7 @@ function preCity() {
     slab('office', 155, -360, 60, 18, 34);
   }));
   BLOCK_OVERRIDE.set('265,-385', plain(() => { tower2('glass', 265, -392, 46, 40, 188, 11); slab('office', 265, -352, 50, 22, 28); }));
-  BLOCK_OVERRIDE.set('375,-385', plain(() => { tower2('glass2', 375, -390, 44, 42, 160, 10); slab('stone', 375, -350, 56, 20, 22); }));
+  BLOCK_OVERRIDE.set('375,-385', plain(() => { tower2('glass2', 375, -390, 44, 42, 160, 10); slab('stone', 375, -351.5, 56, 20, 22); }));
   // central green park with a lake
   BLOCK_OVERRIDE.set('265,-55', (b) => { LAKES.push(parkBlock(b)); });
   // mid-rise blocks filling the rest
@@ -205,36 +206,41 @@ function merge(a, b) {
 }
 function seq(n) { const a = new Uint32Array(n); for (let i = 0; i < n; i++) a[i] = i; return a; }
 
-const COLS = [0xff3355, 0x33e0ff, 0xffe14a, 0x7d5cff, 0x39e07a];
-function paint(matKey, t) {
-  const c = document.createElement('canvas'); c.width = 64; c.height = 128; const g = c.getContext('2d');
-  g.fillStyle = '#07090e'; g.fillRect(0, 0, 64, 128);
-  const phase = (matKey.charCodeAt(3) - 65) * 1.7;
-  for (let col = 0; col < 4; col++) {
-    const y = ((t * 40 + phase * 30 + col * 17) % 150) - 22;
-    g.fillStyle = '#' + COLS[(col + ((t / 3) | 0)) % COLS.length].toString(16).padStart(6, '0');
-    g.globalAlpha = 0.9; g.fillRect(4 + col * 15, y, 12, 26);
+const COLS = ['#ff3355', '#33e0ff', '#ffe14a', '#7d5cff', '#39e07a'];
+// one tall canvas per screen, painted once; the animation only scrolls the texture offset (a uniform), no uploads
+function paint(k, seed) {
+  const c = document.createElement('canvas'); c.width = 64; c.height = 512; const g = c.getContext('2d');
+  g.fillStyle = '#07090e'; g.fillRect(0, 0, 64, 512);
+  for (let i = 0; i < 16; i++) {
+    const y = i * 32, col = COLS[(i + seed) % COLS.length];
+    const grd = g.createLinearGradient(0, y, 64, y + 32); grd.addColorStop(0, col); grd.addColorStop(1, COLS[(i + seed + 2) % COLS.length]);
+    g.fillStyle = grd; g.globalAlpha = 0.85;
+    if ((i + seed) % 3 === 0) g.fillRect(4, y + 4, 56, 24);
+    else for (let b = 0; b < 4; b++) g.fillRect(4 + b * 15, y + 6 + ((b * 7 + i) % 9), 11, 14);
   }
-  g.globalAlpha = 1; g.fillStyle = '#ffffff'; g.font = 'bold 16px sans-serif'; g.fillText('海城', 6, 78);
+  g.globalAlpha = 1; g.fillStyle = '#fff'; g.font = 'bold 18px sans-serif';
+  for (const [y, t] of [[100, '海城'], [260, '欢迎'], [420, '陆家嘴']]) g.fillText(t, 4, y);
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-  mats[matKey].map = tex; mats[matKey].emissiveMap = tex; mats[matKey].needsUpdate = true;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(1, 0.25);
+  mats[k].map = tex; mats[k].emissiveMap = tex; mats[k].needsUpdate = true;
 }
-let acc = 0;
+let tm = 0;
 function update(dt) {
-  acc += dt; if (acc < 0.5) return; acc = 0;
-  for (const k of ['ledA', 'ledB', 'ledC']) if (mats[k]) paint(k, performance.now() / 1000);
+  tm += dt;
+  const a = mats.ledA; if (!a || !a.map) return;
+  a.map.offset.y = (tm * 0.05) % 1;                       // slow scroll
+  mats.ledB.map.offset.y = Math.floor(tm / 4) * 0.25 % 1;  // flips a page every 4 s
+  mats.ledC.map.offset.y = (-tm * 0.08) % 1;
 }
 
 function build(scene) {
   flush(scene);
   for (const l of LAKES) scene.add(l);
-  const screens = [
-    screen(232, -275, 150, 16, 28, Math.PI / 2, 'ledA'),
-    screen(375, -144, 200, 14, 24, 0, 'ledB'),
-    screen(112, -385, 90, 22, 12, -Math.PI / 2, 'ledC'),
-  ];
-  void screens;
-  for (const k of ['ledA', 'ledB', 'ledC']) paint(k, 0);
+  // west faces (toward the Bund) of the twins, the riverside tower and the mid-rise by the TV tower
+  scene.add(screen(128.4, -275, 110, 14, 40, -Math.PI / 2, 'ledA'));
+  scene.add(screen(123.8, -392, 120, 12, 34, -Math.PI / 2, 'ledB'));
+  scene.add(screen(127.4, -70, 60, 16, 30, -Math.PI / 2, 'ledC'));
+  paint('ledA', 0); paint('ledB', 1); paint('ledC', 3);
 }
 
 export const plugin = { name: 'skyline2', preCity, build, update };
