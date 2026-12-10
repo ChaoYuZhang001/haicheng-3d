@@ -57,7 +57,7 @@ export class Player extends Character {
     const K = G.keys, M = G.mouse;
     // camera look
     const sens = 0.0024 * (G.settings?.sens || 1) * (this.scoped ? (G.scopeFov || 12) / 62 : 1); // finer through the scope
-    this.yaw -= M.dx * sens; this.pitch = clamp(this.pitch + M.dy * sens, -0.6, 1.2);
+    this.yaw -= M.dx * sens; this.pitch = clamp(this.pitch + M.dy * sens * (G.settings?.invertY ? -1 : 1), -0.6, 1.2);
     if (M.dx || M.dy) this.lookT = 0; else this.lookT = (this.lookT || 0) + dt;
     M.dx = M.dy = 0;
     if (this.dead) { this.deadT += dt; this.physics(dt); this.deadSlide(dt); this.sync(dt); return; }
@@ -158,8 +158,8 @@ export class Player extends Character {
   updateDriving(dt) {
     const v = this.vehicle, K = G.keys;
     if (v.dead || v.sinking && v.pos.y < -5) { this.exitVehicle(); if (this.vehicle) { this.vehicle.driver = null; this.vehicle = null; this.mesh.visible = true; } return; }
-    const steer = (K.KeyA ? 1 : 0) - (K.KeyD ? 1 : 0);
-    const thr = (K.KeyW ? 1 : 0) - (K.KeyS ? 1 : 0);
+    const steer = G.padDrive?.steer ?? (K.KeyA ? 1 : 0) - (K.KeyD ? 1 : 0); // analog gamepad input (ux.js) when the pad is in use
+    const thr = G.padDrive?.throttle ?? (K.KeyW ? 1 : 0) - (K.KeyS ? 1 : 0);
     v.drive({ throttle: thr, steer, brake: false, handbrake: !!K.Space, up: !!K.Space, down: !!(K.ShiftLeft || K.ShiftRight || K.ControlLeft) }, dt);
     if (K.KeyH) { if (!this.hornT || this.hornT < 0) { sfx('horn'); this.hornT = 0.5; } }
     this.hornT -= dt;

@@ -31,7 +31,7 @@ const tick = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 
 
 // ------------------------------------------------------------ settings
 const saved = JSON.parse(localStorage.getItem('haicheng-save') || 'null');
-const isMobile = /Android|iPhone|iPad/i.test(navigator.userAgent);
+const isMobile = /Android|iPhone|iPad/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)) || /[?&]touch\b/.test(location.search); // iPadOS reports a desktop UA; ?touch forces the touch layout
 G.settings = { quality: saved?.quality ?? (isMobile ? 0 : 1), sens: saved?.sens ?? 1, timeMode: saved?.timeMode ?? 'real' }; // timeMode: 'real' follows the device clock, 'fast' = 24-minute days
 G.save = () => localStorage.setItem('haicheng-save', JSON.stringify({ progress: G.progress, money: G.money, quality: G.settings.quality, sens: G.settings.sens, timeMode: G.settings.timeMode, inv: G.player.inv, ammo: G.player.ammo, clock: G.clock, side: G.sideSave, ending: G.ending || null, plugins: savePlugins(), name: $('heroName').value.trim() || '陈龙', played: G.started || !!saved?.played }));
 
