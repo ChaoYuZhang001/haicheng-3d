@@ -101,12 +101,12 @@ export function initWeather(scene) {
   for (let i = 0; i < RN; i++) { const x = (Math.random() - 0.5) * 80, y = Math.random() * 40, z = (Math.random() - 0.5) * 80; rainPos.set([x, y, z, x, y - 0.7, z], i * 6); }
   g.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
   rainMat = new THREE.LineBasicMaterial({ color: 0xaab8c8, transparent: true, opacity: 0, depthWrite: false });
-  rain = new THREE.LineSegments(g, rainMat); rain.frustumCulled = false; scene.add(rain);
+  rain = new THREE.LineSegments(g, rainMat); rain.frustumCulled = false; scene.add(rain); G.weather.mesh = rain;
 }
 export function updateWeather(dt, focus) {
   const W = G.weather;
   W.t -= dt;
-  if (W.t <= 0) { W.target = Math.random() < 0.3 ? 0.6 + Math.random() * 0.4 : 0; W.t = 150 + Math.random() * 200; if (W.target) G.toast?.('下雨了'); }
+  if (W.t <= 0 && !G.weatherCtl) { W.target = Math.random() < 0.3 ? 0.6 + Math.random() * 0.4 : 0; W.t = 150 + Math.random() * 200; if (W.target) G.toast?.('下雨了'); } // weatherCtl: weather2.js schedules instead
   W.rain += (W.target - W.rain) * Math.min(1, dt * 0.08);
   rainMat.opacity = W.rain * 0.45;
   rain.visible = W.rain > 0.02;
@@ -123,6 +123,7 @@ export function updateWeather(dt, focus) {
   const wet = W.rain;
   for (const k of ['road', 'junction', 'walk', 'plaza']) { const m = M[k]; if (!m) continue; m.roughness = 0.92 - wet * 0.55; m.metalness = wet * 0.15; m.color.setScalar(1 - wet * 0.15); }
   G.scene.fog.density *= 1 + wet * 1.4;
+  G.weatherPost?.(dt, focus); // weather2.js: fog, sky, lightning, wind after env and rain
 }
 
 // ------------------------------------------------------------ intro flyover (synced to the score)
