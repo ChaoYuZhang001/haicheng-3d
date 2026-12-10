@@ -1,7 +1,7 @@
 // 宣传片: an original in-engine trailer (~88 s) with its own synthesized score.
 // Every frame is a pure function of the trailer time t (camera, scripted actors, clock, weather, overlay, post FX),
 // so G.trailerFrame(t) can drive a frame-by-frame video export and G.trailerAudio() renders the score offline as a WAV.
-// G.playTrailer() plays it live (menu link "▶ 观看宣传片", or ?trailer=1); any key / click / tap skips; all state is restored.
+// G.playTrailer() plays it live (only for the video export, or ?trailer=1; no menu entry); any key / click / tap skips; all state is restored.
 // Tests: G.trailerFrame(t), G.stopTrailer(), G.trailerCheck() (camera paths vs. the world colliders), G.TRAILER_LENGTH.
 import * as THREE from 'three';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
