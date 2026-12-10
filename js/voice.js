@@ -16,11 +16,12 @@ const CAST = {
   广播: ['f', 1.04, 0.95, 2], 导游: ['f', 1.1, 1.0, 1], 警察: ['m', 0.9, 1.08, 3], 交警: ['m', 0.9, 1.05, 3], 特警: ['m', 0.8, 1.1, 3],
   赵董: ['m', 0.78, 0.9, 1], 虎哥: ['m', 0.72, 1.06, 2], 疯狗: ['m', 0.82, 1.15, 3], 证人: ['m', 1.08, 1.15, 4], 押运员: ['m', 0.92, 1.08, 4],
 };
+const OLD = new Set(['王师傅', '李阿婆', '赵董']); // elderly: prefer voices named like grandparents, others avoid them
 const hash = (s) => { let h = 7; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return h; };
 function profile(who) {
   const base = String(who).replace(/[(（][^)）]*[)）]/g, '').trim(), hero = G.heroName || '陈龙';
   const c = base === hero || base === '陈龙' ? CAST.hero : CAST[base];
-  if (c) return { sex: c[0], pitch: c[1], rate: c[2], slot: c[3], phone: /电话|对讲机|无线电|耳机/.test(who) };
+  if (c) return { sex: c[0], pitch: c[1], rate: c[2], slot: c[3], old: OLD.has(base), phone: /电话|对讲机|无线电|耳机/.test(who) };
   const h = hash(base); // shopkeepers, passengers and anyone else: a stable voice from the name
   return { sex: h & 1 ? 'f' : 'm', pitch: 0.85 + (h % 7) * 0.05, rate: 0.95 + ((h >> 3) % 5) * 0.04, slot: (h >> 6) % 5, phone: false };
 }
@@ -37,8 +38,10 @@ function loadVoices() {
   hasZh = pool.length > 0;
   const h = document.getElementById('voiceHint'); if (h) h.textContent = SS() && !hasZh ? '本设备没有中文语音' : '';
 }
+const ELDER = /grandma|grandpa|老/i;
 function pickVoice(p) {
-  const own = voices[p.sex], other = voices[p.sex === 'm' ? 'f' : 'm'];
+  const all = voices[p.sex], aged = all.filter((v) => ELDER.test(v.name)), young = all.filter((v) => !ELDER.test(v.name));
+  const own = p.old ? (aged.length ? aged : all) : (young.length ? young : all), other = voices[p.sex === 'm' ? 'f' : 'm'];
   if (own.length) return { v: own[p.slot % own.length], cross: false };
   return other.length ? { v: other[p.slot % other.length], cross: true } : { v: null, cross: false };
 }
@@ -47,7 +50,7 @@ export function clean(t) {
   return String(t ?? '')
     .replace(/<(kbd|b)>\s*([A-Za-z0-9]{1,6}|空格|左键|右键)\s*<\/\1>/g, '$2')
     .replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/&[a-z]+;/g, '')
-    .replace(/(点|按)「(上车|重试任务|武器|换弹|蹲下|活动|地图|跳|Ⅱ|瞄准|射击)」键?/g, '') // touch key hints from hud tk()
+    .replace(/(点|按)?「(上车|重试任务|武器|换弹|蹲下|活动|地图|跳|Ⅱ|瞄准|射击)」键?/g, '') // touch key hints from hud tk()
     .replace(/[\p{Extended_Pictographic}️‍]/gu, '')
     .replace(/[「」『』《》【】]/g, '').replace(/\s+/g, ' ').trim();
 }
@@ -94,7 +97,7 @@ export function take(who, text, t, show) {
     if (cur || queue.length || ambCool > 0 || Math.random() > 0.3) return false; // only now and then, text-only otherwise
     ambCool = 9; speak({ who, say, t, show, story: false }); return true;
   }
-  const it = { who, say, t, show, story: true, at: G.time || 0 };
+  const it = { who, say, t, show, story: true, at: G.time || 0, cut: G.cutscene };
   if (cur && !cur.story) { cur = null; G.speaking = false; cancelSpeech(); } // a story line cuts off chatter
   if (!cur) { speak(it); return true; }
   queue.push(it);
@@ -145,7 +148,10 @@ export const plugin = {
     if (ambCool > 0) ambCool -= dt;
     // a skipped cutscene (ended before its last frame) takes its spoken line with it
     const c = G.cutscene;
-    if (prevCut && c !== prevCut && prevCut.t < prevCut.total - 0.2 && cur) stop(true);
+    if (prevCut && c !== prevCut && prevCut.t < prevCut.total - 0.2) { // lines said after the skip (onEnd) survive
+      const pc = prevCut; queue = queue.filter((q) => q.cut !== pc);
+      if (cur?.cut === pc) { cur = null; cancelSpeech(); next(); }
+    }
     prevCut = c;
     if (cur) {
       if (!set.on) stop();
