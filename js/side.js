@@ -104,7 +104,7 @@ function updateCards(dt) {
 // ================================================================ gun shops
 const SHOP_BLOCKS = [[-265, -495, '虹口枪械行'], [485, -275, '浦东猎具行'], [-595, 385, '徐汇枪械行']];
 const SHOPS = [];
-const STOCK = [
+export const STOCK = [
   { k: 'pistol', name: '手枪', price: 400, desc: '含 36 发子弹' },
   { k: 'smg', name: '冲锋枪', price: 1200, desc: '含 90 发子弹' },
   { k: 'shotgun', name: '霰弹枪', price: 1500, desc: '含 18 发子弹' },
@@ -114,7 +114,7 @@ const STOCK = [
   { k: 'armor', name: '防弹衣', price: 500, desc: '护甲 100' },
   { k: 'health', name: '急救包', price: 150, desc: '生命 100' },
 ];
-const ammoPrice = () => P().inv.filter((w) => w !== 'fist').reduce((s, w) => s + { pistol: 60, smg: 150, shotgun: 120, rifle: 240, sniper: 300 }[w], 0);
+const ammoPrice = () => P().inv.filter((w) => w !== 'fist').reduce((s, w) => s + (WEAPONS[w].ammoPrice ?? { pistol: 60, smg: 150, shotgun: 120, rifle: 240, sniper: 300 }[w] ?? 0), 0);
 const wallDist = (x, z, nx, nz) => { const t = raycastWorld(new THREE.Vector3(x - nx * 0.3, CURB + 2, z - nz * 0.3), new THREE.Vector3(-nx, 0, -nz), 14); return t < 14 ? t + 0.3 : Infinity; };
 function signTexture(text) {
   const c = document.createElement('canvas'); c.width = 512; c.height = 128; const g = c.getContext('2d');
@@ -156,6 +156,7 @@ function placeShops() {
     SHOPS.push({ name, x: spot.rx, z: spot.rz, ring: r, keeper });
   }
 }
+const SHOP_KEYS = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0', 'Minus', 'Equal'];
 let shopAt = null, leftShop = null;
 function openShop(sh) {
   shopAt = sh; G.shopOpen = true; sh.ring.visible = false;
@@ -169,7 +170,7 @@ function renderShop() {
     const price = it.k === 'ammo' ? ammoPrice() : it.price;
     const owned = WEAPONS[it.k] && inv.includes(it.k);
     const dis = (it.k === 'ammo' && !price) || G.money < price || (it.k === 'health' && P().health >= 100) || (it.k === 'armor' && P().armor >= 100);
-    return `<div class="sh-i${dis ? ' off' : ''}" data-i="${i}"><kbd>${i + 1}</kbd><b>${it.name}${owned ? '<em>已拥有 · 买弹药</em>' : ''}</b><small>${it.k === 'ammo' && !price ? '没有可补的武器' : it.desc}</small><i>¥${price}</i></div>`;
+    return `<div class="sh-i${dis ? ' off' : ''}" data-i="${i}"><kbd>${'1234567890-='[i] ?? ''}</kbd><b>${it.name}${owned ? '<em>已拥有 · 买弹药</em>' : ''}</b><small>${it.k === 'ammo' && !price ? '没有可补的武器' : it.desc}</small><i>¥${price}</i></div>`;
   }).join('') + '<div class="sh-f">数字键购买 · <kbd>F</kbd> 离开</div>';
   for (const el of $('shop').querySelectorAll('.sh-i')) el.onclick = () => buy(+el.dataset.i);
 }
@@ -188,7 +189,7 @@ function buy(i) {
 export function shopKey(code) {
   if (!shopAt) return false;
   if (code === 'KeyF' || code === 'Escape' || code === 'Enter') { closeShop(); return true; }
-  const m = /^Digit([1-8])$/.exec(code); if (m) { buy(+m[1] - 1); return true; }
+  const k = SHOP_KEYS.indexOf(code); if (k >= 0) { buy(k); return true; }
   return false;
 }
 let shopCool = 0;

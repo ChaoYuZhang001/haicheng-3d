@@ -121,7 +121,10 @@ function buildGeos(type) {
   return (geoCache[type] = g);
 }
 
+// feature modules register extra vehicle models here: MODEL_EXT[type] = (color, materials) => { root, body, wheels, extra, paint, seat? }
+export const MODEL_EXT = {};
 export function carModel(type, color) {
+  if (MODEL_EXT[type]) return MODEL_EXT[type](color, CRAFT);
   const kind = TYPES[type].kind;
   if (kind === 'bike') return bikeModel(color, CRAFT);
   if (kind === 'boat') return boatModel(color, CRAFT);
@@ -241,7 +244,7 @@ export class Vehicle {
   constructor(type, color, x, z, heading) {
     this.type = type; this.t = TYPES[type]; this.kind = this.t.kind || 'car';
     const k = this.kind;
-    this.model = carModel(type, color ?? (type === 'taxi' ? rpick([0x23b0a5, 0xd8b23a, 0x2b7fd4]) : type === 'police' ? 0xf4f4f4 : type === 'bus' ? 0x2e7d4f
+    this.model = carModel(type, color ?? (this.t.paints ? rpick(this.t.paints) : type === 'taxi' ? rpick([0x23b0a5, 0xd8b23a, 0x2b7fd4]) : type === 'police' ? 0xf4f4f4 : type === 'bus' ? 0x2e7d4f
       : type === 'ev' ? rpick(EV_PAINT) : type === 'super' ? rpick(SUPER_PAINT) : k === 'bike' ? rpick(BIKE_PAINT) : k === 'boat' ? rpick(BOAT_PAINT) : k === 'heli' ? rpick(HELI_PAINT) : rpick(PAINT)));
     this.mesh = this.model.root; this.mesh.userData.dynamic = true; G.scene.add(this.mesh);
     this.pos = new THREE.Vector3(x, k === 'boat' ? WATER_Y + 0.23 : groundY(x, z), z); this.vel = new THREE.Vector3(); this.vy = 0;

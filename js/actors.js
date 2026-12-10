@@ -183,7 +183,8 @@ export class Character {
     G.fx.muzzle(o, dir, w.pellets ? 1.4 : w.auto ? 0.9 : 1);
     if (this === G.player) G.fx.casing(o, this.heading);
     const n = w.pellets || 1, spread = w.scope && this === G.player && !this.scoped ? 0.05 : w.spread * (this === G.player ? (this.speed > 1 ? 1.6 : 1) : 1.5);
-    for (let k = 0; k < n; k++) {
+    if (w.shoot) w.shoot(this, o, dir, shoot); // custom projectiles / beams (feature modules)
+    else for (let k = 0; k < n; k++) {
       const d = dir.clone().add(new THREE.Vector3((Math.random() - 0.5) * spread * 2, (Math.random() - 0.5) * spread * 2, (Math.random() - 0.5) * spread * 2)).normalize();
       shoot(this, o, d, w);
     }
