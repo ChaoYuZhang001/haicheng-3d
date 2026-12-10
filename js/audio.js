@@ -2,11 +2,15 @@
 import { G } from './state.js';
 import { createScore } from './score.js';
 
+// volume buses (settings menu): `master` carries the sound effects (feature modules connect to it too); music and the radio have their own buses
+let mainOut, musicBus, radioBus; const vols = { master: 1, music: 1, sfx: 1, radio: 1 };
 let ctx, master, engOsc, engOsc2, engGain, engFilter, sirenOsc, sirenGain, noiseBuf, radio, ambient, chopLfo, chopLevel;
 export function initAudio() {
   if (ctx) { ctx.resume(); return; }
   ctx = new (window.AudioContext || window.webkitAudioContext)();
-  master = ctx.createGain(); master.gain.value = 0.6; master.connect(ctx.destination);
+  mainOut = ctx.createGain(); mainOut.gain.value = 0.6; mainOut.connect(ctx.destination);
+  master = ctx.createGain(); master.connect(mainOut); musicBus = ctx.createGain(); musicBus.connect(mainOut); radioBus = ctx.createGain(); radioBus.connect(mainOut);
+  applyVolumes(true);
   noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
   const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   // engine
@@ -37,6 +41,12 @@ export function initAudio() {
   document.addEventListener('visibilitychange', () => { (document.hidden ? ctx.suspend() : ctx.resume())?.catch?.(() => {}); });
 }
 
+// volumes 0..1 for master / music / sfx / radio; kept until the context exists
+export function setVolumes(v) { Object.assign(vols, v); if (ctx) applyVolumes(); }
+function applyVolumes(now) {
+  const t = ctx.currentTime, set = (g, v) => (now ? (g.gain.value = v) : g.gain.setTargetAtTime(v, t, 0.04));
+  set(mainOut, 0.6 * vols.master); set(master, vols.sfx); set(musicBus, vols.music); set(radioBus, vols.radio);
+}
 // shared with feature modules (weather thunder, metro chimes, the trailer): the context, master bus and the noise source
 export const audioCtx = () => ctx;
 export const audioMaster = () => master;
@@ -62,7 +72,7 @@ function tone(freq, dur, vol, type = 'sine', slide = 0) {
 let score;
 export function playScore() {
   if (!ctx) return null;
-  if (!score) score = createScore(ctx, master);
+  if (!score) score = createScore(ctx, musicBus);
   const t0 = ctx.currentTime + 0.15, h = score.play(t0);
   G.scoreUntil = t0 + 22;
   return h;
@@ -71,7 +81,7 @@ export function playScore() {
 let menuTheme = null;
 export function startMenuMusic() {
   if (!ctx || menuTheme) return;
-  if (!score) score = createScore(ctx, master);
+  if (!score) score = createScore(ctx, musicBus);
   ambient.gain.setTargetAtTime(0.008, ctx.currentTime, 0.3);
   menuTheme = score.menu();
 }
@@ -169,7 +179,7 @@ const STATIONS = ['海城流行 FM 97.7', '江南丝竹台 FM 103.7', '电子夜
 export function radioName() { return radio ? STATIONS[radio.st] : STATIONS[0]; }
 export function nextStation() { if (!ctx) return; if (!radio) radio = makeRadio(); radio.st = (radio.st + 1) % STATIONS.length; return STATIONS[radio.st]; }
 function makeRadio() {
-  const out = ctx.createGain(); out.gain.value = 0.0; out.connect(master);
+  const out = ctx.createGain(); out.gain.value = 0.0; out.connect(radioBus);
   const r = { st: 0, next: 0, step: 0, out };
   const scales = [[0, 2, 4, 7, 9], [0, 2, 5, 7, 9], [0, 3, 5, 7, 10]];
   const roots = [[57, 53, 55, 52], [62, 60, 57, 55], [45, 45, 48, 43]];
