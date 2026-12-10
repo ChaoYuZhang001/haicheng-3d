@@ -123,8 +123,8 @@ let car, tunnelMove, lineTex, lineCtx, carPeople = [];
 function buildCarriage(scene) {
   car = new THREE.Group(); car.position.set(0, CAR_Y, 0); car.visible = false; scene.add(car);
   const B = (c) => new THREE.MeshBasicMaterial({ color: c });
-  const floor = B(0x2e3135), wall = B(0x7d838b), wall2 = B(0x666c74), seat = B(0x24508a), ceil = B(0x8a9097), pole = B(0x8d949c), dark = B(0x0b0c0e);
-  const strip = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.15, 1.15, 1.1) });
+  const floor = B(0x2a2d31), wall = B(0x60666e), wall2 = B(0x50565e), seat = B(0x1f4780), ceil = B(0x5d636a), pole = B(0x8d949c), dark = B(0x0b0c0e);
+  const strip = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.8, 0.8, 0.78) });
   const add = (geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); car.add(o); return o; };
   const L = 16, W = 2.9, H = 2.3;
   add(new THREE.BoxGeometry(W, 0.1, L), floor, 0, -0.05, 0);
@@ -503,7 +503,7 @@ function cruiseCam() {
   const r = ride, cam = G.camera; if (!r) return;
   const t = r.t, b = boat.g.position, a = r.a0 + t * 0.075, rad = 36 + 8 * Math.sin(t * 0.11), h = 13 + 5 * Math.sin(t * 0.13);
   _cp.set(b.x + Math.cos(a) * rad, WATER_Y + h, b.z + Math.sin(a) * rad);
-  _cp.x = clamp(_cp.x, -92, 92);
+  _cp.x = clamp(_cp.x, -64, 64); // stay over the water, clear of the promenade lamps
   cam.position.lerp(_cp, r.t < 0.1 ? 1 : Math.min(1, G.dt * 3));
   cam.lookAt(_cl.set(b.x, b.y + 3, b.z)); cam.fov = 55; cam.updateProjectionMatrix();
 }
