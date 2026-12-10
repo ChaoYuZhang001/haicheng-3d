@@ -40,7 +40,15 @@ export function initHud() {
   mapCanvas = renderMap();
   mm = $('minimap'); mmx = mm.getContext('2d');
   big = $('bigmap'); bigx = big.getContext('2d');
-  G.toast = toast; G.subtitle = subtitle; G.banner = banner; G.objective = (t) => { $('objective').innerHTML = t; $('objective').style.display = t ? 'block' : 'none'; };
+  // touch devices have no keyboard: key hints in on-screen text name the matching button instead
+  const tk = (t) => {
+    if (typeof t !== 'string' || !t || !document.body.classList.contains('touch')) return t;
+    const B = { F: '「上车」键', Y: '「重试任务」', E: '「武器」键', Q: '「武器」键', R: '「换弹」键', C: '「蹲下」键', G: '「活动」键', M: '「地图」键', Space: '「跳」键', '空格': '「跳」键', Shift: '摇杆推到底', Esc: '「Ⅱ」键', '右键': '「瞄准」键', '左键': '「射击」键' };
+    return t.replace(/按\s*<(kbd|b)>\s*([^<]+?)\s*<\/\1>/g, (m, tag, k) => B[k] ? '点' + B[k] : m).replace(/<kbd>\s*([^<]+?)\s*<\/kbd>/g, (m, k) => B[k] || m).replace(/按\s*([FYERCGMQ])(?![A-Za-z])/g, (m, k) => '点' + B[k]);
+  };
+  G.toast = (t, ...a) => toast(tk(t), ...a); G.subtitle = (t, ...a) => subtitle(tk(t), ...a); G.banner = (a1, a2, ...r) => banner(tk(a1), tk(a2), ...r);
+  G.objective = (t) => { t = tk(t); $('objective').innerHTML = t; $('objective').style.display = t ? 'block' : 'none'; };
+  G.touchText = tk;
   G.bubble = (p, t) => subtitle('路人', t, 1.6);
   G.radioName = radioName;
 }
@@ -109,6 +117,7 @@ export function updateHud(dt) {
   } else if (P.vehicle && P.vehicle.speed > 12) prompt = '';
   if (G.usePrompt) prompt = G.usePrompt; // rooftop lift, silent takedown: F does these before getting into anything
   if (!prompt) prompt = G.sidePrompt || garagePrompt();
+  if (prompt && document.body.classList.contains('touch')) prompt = G.touchText(prompt).replace('「上车」键 ', '点「上车」 '); // phones have no keys: point at the button instead
   $('prompt').innerHTML = prompt; $('prompt').style.display = prompt ? 'block' : 'none';
 }
 

@@ -98,12 +98,31 @@ button.sec { background: rgba(255,255,255,0.1); box-shadow: none; border: 1px so
 #hurt { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, transparent 55%, rgba(200,0,0,0.55) 100%); }
 #wasted { position: absolute; top: 45%; width: 100%; text-align: center; font-size: 90px; font-weight: 900; color: #ff3030; opacity: 0; transition: opacity 0.8s; letter-spacing: 12px; text-shadow: 0 0 30px #000; background: linear-gradient(90deg, transparent, rgba(0,0,0,0.6), transparent); }
 
-#stick, .touchpad { display: none; }
-body.touch #stick { position: absolute; width: 120px; height: 120px; border-radius: 50%; background: rgba(255,255,255,0.08); border: 2px solid rgba(255,255,255,0.3); }
-body.touch #knob { position: absolute; left: 35px; top: 35px; width: 50px; height: 50px; border-radius: 50%; background: rgba(255,255,255,0.35); }
-body.touch .touchpad { display: grid; grid-template-columns: repeat(2, 72px); gap: 10px; position: absolute; right: 20px; bottom: 170px; pointer-events: auto; }
-body.touch .tbtn { width: 72px; height: 72px; border-radius: 50%; background: rgba(0,0,0,0.4); border: 2px solid rgba(255,255,255,0.35); display: flex; align-items: center; justify-content: center; font-size: 14px; }
-body.touch #tFire { background: rgba(255,59,127,0.45); }
+#stick, .touchpad, .touchtop { display: none; }
+/* touch layout: fixed stick bottom-left, thumb cluster bottom-right, small row of system buttons at the top */
+body.touch #stick { display: block; position: absolute; left: calc(190px + env(safe-area-inset-left)); bottom: calc(26px + env(safe-area-inset-bottom)); width: 120px; height: 120px; border-radius: 50%; background: rgba(255,255,255,0.07); border: 2px solid rgba(255,255,255,0.28); opacity: 0.55; transition: opacity 0.15s; pointer-events: none; }
+body.touch #stick.on { opacity: 1; }
+body.touch #knob { position: absolute; left: 33px; top: 33px; width: 54px; height: 54px; border-radius: 50%; background: rgba(255,255,255,0.4); }
+body.touch .touchpad { display: block; position: absolute; width: 260px; height: 230px; right: calc(12px + env(safe-area-inset-right)); bottom: calc(12px + env(safe-area-inset-bottom)); pointer-events: auto; }
+body.touch .tbtn { position: absolute; width: 64px; height: 64px; border-radius: 50%; background: rgba(0,0,0,0.42); border: 2px solid rgba(255,255,255,0.32); display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 700; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+body.touch .tbtn.down { transform: scale(0.92); background: rgba(255,255,255,0.22); }
+body.touch .tbtn.act { background: rgba(255,210,59,0.55); border-color: #ffd23b; color: #000; }
+body.touch #tFire { right: 0; bottom: 0; width: 92px; height: 92px; font-size: 17px; background: rgba(255,59,127,0.5); }
+body.touch #tAim { right: 102px; bottom: 4px; }
+body.touch #tJump { right: 4px; bottom: 102px; }
+body.touch #tDown { right: 4px; bottom: 172px; }
+body.touch #tEnter { right: 86px; bottom: 86px; background: rgba(57,140,255,0.45); }
+body.touch #tWeapon { right: 176px; bottom: 4px; }
+body.touch #tReload { right: 170px; bottom: 78px; }
+body.touch #tCrouch { right: 78px; bottom: 164px; }
+body.touch .touchtop { display: flex; gap: 8px; position: absolute; top: calc(8px + env(safe-area-inset-top)); left: calc(12px + env(safe-area-inset-left)); pointer-events: auto; }
+body.touch .touchtop .tbtn { position: static; width: auto; min-width: 52px; height: 40px; padding: 0 12px; border-radius: 10px; font-size: 13px; }
+body.touch #tRetry { background: rgba(255,64,64,0.6); border-color: #ff8080; }
+body.touch #objective { top: calc(56px + env(safe-area-inset-top)); max-width: 50vw; font-size: 14px; padding: 7px 14px; }
+body.touch #toast { top: calc(100px + env(safe-area-inset-top)); left: calc(12px + env(safe-area-inset-left)); font-size: 14px; }
+body.touch #topright { top: calc(8px + env(safe-area-inset-top)); right: calc(14px + env(safe-area-inset-right)); }
+body.touch #radarwrap { left: calc(14px + env(safe-area-inset-left)); bottom: calc(14px + env(safe-area-inset-bottom)); }
+body.touch #prompt { bottom: 44%; }
 body.touch #radarwrap { width: 140px; } body.touch #minimap { width: 140px; height: 140px; }
 @media (max-width: 800px) { .logo { font-size: 42px; } .menu-card { padding: 24px; margin: 12px; } #money { font-size: 24px; } #banner { font-size: 36px; } }
 
@@ -160,5 +179,37 @@ body.cine #subtitle { bottom: calc(11vh + 18px); }
 /* project link in the menus */
 .gh { display: block; margin-top: 10px; font-size: 13px; color: #9fc6ff; text-decoration: none; opacity: 0.85; pointer-events: auto; }
 .gh:hover { opacity: 1; text-decoration: underline; }
-/* phones in landscape: the button pad sits low on the right so it does not cover the clock and money */
-@media (max-height: 500px) { body.touch .touchpad { grid-template-columns: repeat(3, 60px); gap: 8px; right: max(14px, env(safe-area-inset-right)); bottom: 14px; } body.touch .tbtn { width: 60px; height: 60px; font-size: 13px; } }
+/* main menu: hero column (title, story, start) beside a settings column */
+.menu-card.wide { position: relative; max-width: 980px; width: min(980px, calc(100vw - 40px)); flex-direction: row; align-items: stretch; gap: 0; padding: 0; text-align: left; overflow: hidden; }
+.menu-card.wide .mcol { display: flex; flex-direction: column; gap: 16px; padding: 40px 40px 34px; }
+.menu-card.wide .hero { flex: 1.25; justify-content: center; background: radial-gradient(ellipse at 20% 0%, rgba(255,59,127,0.16), transparent 60%); }
+.menu-card.wide .side { flex: 1; justify-content: center; border-left: 1px solid rgba(255,255,255,0.08); background: rgba(255,255,255,0.025); }
+.menu-card.wide .logo { font-size: 60px; line-height: 1.05; }
+.menu-card.wide .btns { justify-content: flex-start; }
+.menu-card.wide .story { font-size: 15px; }
+.menu-card.wide .link { align-self: flex-start; }
+.opts { display: flex; flex-direction: column; gap: 12px; }
+.menu-card.wide .opts label { display: grid; grid-template-columns: 74px 1fr; align-items: center; justify-content: stretch; gap: 12px; }
+.menu-card.wide .opts label span { color: #aaa; font-size: 13px; }
+.menu-card.wide .opts input, .menu-card.wide .opts select { width: 100%; }
+.opts .hint { padding-left: 86px; margin-top: -4px; }
+details.keys summary { cursor: pointer; color: #ddd; font-size: 13px; font-weight: 600; list-style: none; }
+details.keys summary::before { content: '▸ '; color: #ffb02e; } details.keys[open] summary::before { content: '▾ '; }
+details.keys > div { margin-top: 8px; } details.keys .tk { color: #8fb8ff; }
+.ghbtn { display: inline-flex; align-items: center; gap: 10px; align-self: flex-start; padding: 9px 14px; border-radius: 10px; color: #fff; text-decoration: none; font-size: 13px; font-weight: 600; background: #24292f; border: 1px solid rgba(255,255,255,0.18); pointer-events: auto; transition: background 0.15s; }
+.ghbtn:hover { background: #32383f; }
+.menu-card.small .ghbtn { align-self: center; }
+.menu-card.wide .mute { position: absolute; right: 14px; bottom: 14px; top: auto; }
+.menu-card.wide .side { padding-bottom: 56px; }
+@media (max-width: 820px), (max-height: 560px) {
+  #menu { align-items: flex-start; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  .menu-card.wide { margin: 12px auto; }
+  .menu-card.wide .mcol { padding: 20px 22px; gap: 10px; }
+  .menu-card.wide .side { padding-bottom: 54px; }
+  .menu-card.wide .logo { font-size: 40px; }
+  .menu-card.wide .story { font-size: 13px; line-height: 1.6; }
+  .menu-card.wide .tag { font-size: 11px; }
+  .menu-card.wide button:not(.mute) { padding: 10px 24px; font-size: 16px; }
+}
+@media (max-width: 620px) { .menu-card.wide { flex-direction: column; } .menu-card.wide .side { border-left: none; border-top: 1px solid rgba(255,255,255,0.08); } }
+@media (max-height: 500px) { body.touch .touchpad { transform: scale(0.82); transform-origin: 100% 100%; } body.touch #stick { left: calc(150px + env(safe-area-inset-left)); transform: scale(0.9); transform-origin: 0 100%; } body.touch #radarwrap { width: 120px; } body.touch #minimap { width: 120px; height: 120px; } body.touch #topright { transform: scale(0.78); transform-origin: 100% 0; } }

@@ -278,7 +278,7 @@ G.failMission = (why) => {
   const m = G.mission; if (!m) return false;
   clearTimers();
   try { m.def.cleanup(m); } catch (e) { console.error(e); } G.mission = null; G.timer = null;
-  sfx('fail'); G.banner?.('任务失败', `${why} · 按 Y 重试`, '#ff4040'); objective(''); refreshGivers();
+  sfx('fail'); G.banner?.('任务失败', `${why} · ${document.body.classList.contains('touch') ? '点上方「重试任务」' : '按 Y 重试'}`, '#ff4040'); objective(''); refreshGivers();
   G.retry = { i: G.progress, t: 20 };
   return false;
 };

@@ -246,40 +246,87 @@ $('btnReload').onclick = () => applyQuality(+$('quality2').value);
 $('fpsCap').onchange = () => { G.settings.fpsCap = +$('fpsCap').value; G.save(); };
 
 // mobile touch controls
+// Left side: a fixed analog stick (also catches a press anywhere on the lower left and recentres there).
+//   On foot it moves relative to the camera; in a car X steers and Y is throttle/brake, with analog values.
+// Right side: drag to look, with smoothing and a speed curve; the camera re-centres behind the car on its own while driving.
+// Buttons: fire, aim, enter/exit, jump/handbrake, weapon, reload, crouch, activity, map, pause, and a retry button after a failed mission.
 if (isMobile) {
   document.body.classList.add('touch');
-  const stick = $('stick'), knob = $('knob');
-  let sid = null, sx = 0, sy = 0, lid = null, lx = 0, ly = 0;
+  const stick = $('stick'), knob = $('knob'), R = 56;
+  let sid = null, sx = 0, sy = 0, lid = null, lx = 0, ly = 0, lt = 0;
+  const home = () => { const r = stick.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
+  const setStick = (dx, dy) => {
+    const d = Math.hypot(dx, dy), k = d > R ? R / d : 1, nx = dx * k / R, ny = dy * k / R;
+    knob.style.transform = `translate(${dx * k}px,${dy * k}px)`;
+    const mag = Math.hypot(nx, ny), dead = 0.12, m = mag < dead ? 0 : (mag - dead) / (1 - dead);
+    const ax = mag ? nx / mag * m : 0, ay = mag ? ny / mag * m : 0;
+    G.touchStick = { x: ax, y: ay, m };
+    // analog paths for the player code; keys stay set too, so menus and older code still see a direction
+    G.padMove = m ? { x: -ax, z: -ay } : null;
+    G.padDrive = m ? { steer: -Math.sign(ax) * Math.pow(Math.abs(ax), 1.4), throttle: Math.abs(ay) < 0.2 ? 0 : -ay } : null;
+    G.keys.KeyW = ay < -0.35; G.keys.KeyS = ay > 0.35; G.keys.KeyA = ax < -0.35; G.keys.KeyD = ax > 0.35;
+    G.keys.ShiftLeft = m > 0.92 && G.player.vehicle?.kind !== 'heli' && !G.player.vehicle;
+  };
+  const release = () => { sid = null; knob.style.transform = ''; stick.classList.remove('on'); G.touchStick = null; G.padMove = null; G.padDrive = null; G.keys.KeyW = G.keys.KeyS = G.keys.KeyA = G.keys.KeyD = G.keys.ShiftLeft = false; };
+  const ui = (t) => t.target.closest?.('.tbtn, #menu, #pause, #shop, #choice, #bigmap.open, #uxs, #uxt, button, a, input, select');
   addEventListener('touchstart', (e) => {
+    if (!G.started || G.paused) return;
     for (const t of e.changedTouches) {
-      if (t.target.closest('.tbtn') || t.target.closest('#menu') || t.target.closest('#pause') || t.target.closest('#shop')) continue;
-      if (t.clientX < innerWidth / 2 && sid === null) { sid = t.identifier; sx = t.clientX; sy = t.clientY; stick.style.left = sx - 60 + 'px'; stick.style.top = sy - 60 + 'px'; stick.style.display = 'block'; }
-      else if (lid === null) { lid = t.identifier; lx = t.clientX; ly = t.clientY; }
+      if (ui(t)) continue;
+      if (t.clientX < innerWidth * 0.42 && t.clientY > innerHeight * 0.3 && sid === null) {
+        sid = t.identifier; const h = home();
+        // a press near the stick uses it where it is; further away, the stick jumps under the thumb
+        if (Math.hypot(t.clientX - h.x, t.clientY - h.y) > R * 1.6) { stick.style.left = t.clientX - 60 + 'px'; stick.style.top = t.clientY - 60 + 'px'; stick.style.bottom = 'auto'; sx = t.clientX; sy = t.clientY; }
+        else { sx = h.x; sy = h.y; }
+        stick.classList.add('on'); setStick(t.clientX - sx, t.clientY - sy);
+      } else if (lid === null) { lid = t.identifier; lx = t.clientX; ly = t.clientY; lt = performance.now(); }
     }
   }, { passive: true });
   addEventListener('touchmove', (e) => {
     for (const t of e.changedTouches) {
-      if (t.identifier === sid) {
-        const dx = t.clientX - sx, dy = t.clientY - sy, d = Math.min(50, Math.hypot(dx, dy)), a = Math.atan2(dy, dx);
-        knob.style.transform = `translate(${Math.cos(a) * d}px,${Math.sin(a) * d}px)`;
-        G.keys.KeyW = dy < -15; G.keys.KeyS = dy > 15; G.keys.KeyA = dx < -15; G.keys.KeyD = dx > 15; G.keys.ShiftLeft = d > 45 && G.player.vehicle?.kind !== 'heli';
-      } else if (t.identifier === lid) { G.mouse.dx += (t.clientX - lx) * 2; G.mouse.dy += (t.clientY - ly) * 2; lx = t.clientX; ly = t.clientY; }
+      if (t.identifier === sid) setStick(t.clientX - sx, t.clientY - sy);
+      else if (t.identifier === lid) {
+        const dx = t.clientX - lx, dy = t.clientY - ly; lx = t.clientX; ly = t.clientY;
+        // small drags are precise, fast swipes turn quickly; scaled to the screen so phones and tablets feel the same
+        const k = 900 / Math.max(600, Math.min(innerWidth, 1400)), sp = Math.hypot(dx, dy), gain = (1.1 + Math.min(sp, 30) * 0.05) * k;
+        G.mouse.dx += dx * gain * 2.2; G.mouse.dy += dy * gain * 1.6;
+      }
     }
-  }, { passive: true });
-  addEventListener('touchend', (e) => {
+    if (G.started && !G.paused && e.cancelable) e.preventDefault(); // no page scroll or rubber-banding while playing
+  }, { passive: false });
+  const end = (e) => {
     for (const t of e.changedTouches) {
-      if (t.identifier === sid) { sid = null; stick.style.display = 'none'; knob.style.transform = ''; G.keys.KeyW = G.keys.KeyS = G.keys.KeyA = G.keys.KeyD = G.keys.ShiftLeft = false; }
+      if (t.identifier === sid) { release(); stick.style.left = stick.style.top = ''; stick.style.bottom = ''; }
       if (t.identifier === lid) lid = null;
     }
-  });
-  const bind = (id, down, up) => { const b = $(id); b.addEventListener('touchstart', (e) => { e.preventDefault(); down(); }); b.addEventListener('touchend', (e) => { e.preventDefault(); up?.(); }); };
-  bind('tFire', () => { G.mouse.down = true; G.mouse.right = true; }, () => { G.mouse.down = false; G.mouse.right = false; });
+  };
+  addEventListener('touchend', end); addEventListener('touchcancel', end);
+  const bind = (id, down, up) => { const b = $(id); if (!b) return; b.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); b.classList.add('down'); down(); }, { passive: false }); const u = (e) => { e.preventDefault(); b.classList.remove('down'); up?.(); }; b.addEventListener('touchend', u, { passive: false }); b.addEventListener('touchcancel', u, { passive: false }); };
+  let aimLock = false;
+  bind('tFire', () => { G.mouse.down = true; }, () => { G.mouse.down = false; });
+  bind('tAim', () => { aimLock = !aimLock; G.mouse.right = aimLock; $('tAim').classList.toggle('act', aimLock); });
   bind('tEnter', () => G.player.tryEnter());
   bind('tJump', () => { G.keys.Space = true; }, () => { G.keys.Space = false; });
   bind('tDown', () => { G.keys.ControlLeft = true; }, () => { G.keys.ControlLeft = false; }); // helicopter: descend
   bind('tWeapon', () => G.player.cycle(1));
+  bind('tReload', () => { G.keys.KeyR = true; setTimeout(() => { G.keys.KeyR = false; }, 120); });
+  bind('tCrouch', () => { G.keys.KeyC = true; });
   bind('tSide', () => sideKey());
   bind('tMap', () => { G.showMap = !G.showMap; $('bigmap').style.display = G.showMap ? 'block' : 'none'; });
+  bind('tPause', () => togglePause(true));
+  bind('tRetry', () => retryMission());
+  // labels and visibility follow the situation
+  setInterval(() => {
+    if (!G.started) return;
+    const P = G.player, v = P.vehicle, heli = v?.kind === 'heli';
+    $('tEnter').textContent = v ? '下车' : '上车';
+    $('tJump').textContent = heli ? '上升' : v ? '手刹' : '跳';
+    $('tDown').style.display = heli ? '' : 'none';
+    $('tAim').style.display = $('tReload').style.display = $('tCrouch').style.display = v ? 'none' : '';
+    $('tFire').textContent = P.weapon === 'fist' && !v ? '出拳' : '射击';
+    $('tRetry').style.display = G.retry && !G.mission ? '' : 'none';
+    if (v && aimLock) { aimLock = false; G.mouse.right = false; $('tAim').classList.remove('act'); }
+  }, 250);
 }
 
 // ------------------------------------------------------------ explosions hurt everything nearby

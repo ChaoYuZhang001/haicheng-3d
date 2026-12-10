@@ -57,7 +57,7 @@ export class Player extends Character {
     const K = G.keys, M = G.mouse;
     // camera look
     const sens = 0.0024 * (G.settings?.sens || 1) * (this.scoped ? (G.scopeFov || 12) / 62 : 1); // finer through the scope
-    this.yaw -= M.dx * sens; this.pitch = clamp(this.pitch + M.dy * sens, -0.6, 1.2);
+    this.yaw -= M.dx * sens; this.pitch = clamp(this.pitch + M.dy * sens * (G.settings?.invertY ? -1 : 1), -0.6, 1.2);
     if (M.dx || M.dy) this.lookT = 0; else this.lookT = (this.lookT || 0) + dt;
     M.dx = M.dy = 0;
     if (this.dead) { this.deadT += dt; this.physics(dt); this.deadSlide(dt); this.sync(dt); return; }
@@ -68,7 +68,8 @@ export class Player extends Character {
 
     // on-foot movement relative to camera yaw
     let ix = 0, iz = 0;
-    if (K.KeyW) iz += 1; if (K.KeyS) iz -= 1; if (K.KeyA) ix += 1; if (K.KeyD) ix -= 1;
+    if (G.padMove) { ix = G.padMove.x; iz = G.padMove.z; } // analog stick (ux.js)
+    else { if (K.KeyW) iz += 1; if (K.KeyS) iz -= 1; if (K.KeyA) ix += 1; if (K.KeyD) ix -= 1; }
     const len = Math.hypot(ix, iz);
     const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
     if (K.KeyC) { K.KeyC = false; this.crouch = !this.crouch; }
@@ -77,7 +78,7 @@ export class Player extends Character {
     this.stamina = clamp(this.stamina + (sprint && len ? -0.12 : 0.2) * dt, 0, 1);
     this.aiming = M.right || (M.down && this.weapon !== 'fist');
     this.scoped = this.weapon === 'sniper' && M.right && !this.swimming;
-    const speed = this.swimming ? 2.2 : this.crouch ? (this.aiming ? 1.6 : 2.1) : this.aiming ? 2.4 : sprint ? 7.5 : 4.2;
+    const speed = (this.swimming ? 2.2 : this.crouch ? (this.aiming ? 1.6 : 2.1) : this.aiming ? 2.4 : sprint ? 7.5 : 4.2) * (G.padMove ? clamp(len, 0.35, 1) : 1);
     if (len) {
       const dx = (fx * iz + fz * ix) / len, dz = (fz * iz - fx * ix) / len;
       this.move(dx, dz, speed, dt);
@@ -158,8 +159,8 @@ export class Player extends Character {
   updateDriving(dt) {
     const v = this.vehicle, K = G.keys;
     if (v.dead || v.sinking && v.pos.y < -5) { this.exitVehicle(); if (this.vehicle) { this.vehicle.driver = null; this.vehicle = null; this.mesh.visible = true; } return; }
-    const steer = (K.KeyA ? 1 : 0) - (K.KeyD ? 1 : 0);
-    const thr = (K.KeyW ? 1 : 0) - (K.KeyS ? 1 : 0);
+    const steer = G.padDrive?.steer ?? (K.KeyA ? 1 : 0) - (K.KeyD ? 1 : 0); // analog gamepad input (ux.js) when the pad is in use
+    const thr = G.padDrive?.throttle ?? (K.KeyW ? 1 : 0) - (K.KeyS ? 1 : 0);
     v.drive({ throttle: thr, steer, brake: false, handbrake: !!K.Space, up: !!K.Space, down: !!(K.ShiftLeft || K.ShiftRight || K.ControlLeft) }, dt);
     if (K.KeyH) { if (!this.hornT || this.hornT < 0) { sfx('horn'); this.hornT = 0.5; } }
     this.hornT -= dt;
@@ -205,7 +206,7 @@ export class Player extends Character {
       target = v.pos.clone().add(new THREE.Vector3(0, v.t.H * 0.9, 0));
       dist = v.kind === 'heli' ? 15 + Math.min(v.speed * 0.08, 4) : v.t.L * 1.35 + 3 + Math.min(v.speed * 0.06, 2.5); height = v.kind === 'heli' ? 3.2 : 1.2 + v.t.H * 0.4;
       // auto align yaw behind car after idle mouse
-      if (this.lookT > 1.2 && v.speed > 2) {
+      if (this.lookT > (G.touchStick !== undefined ? 0.6 : 1.2) && v.speed > 2) { // touch players re-centre sooner
         const behind = v.speedF >= -1 ? v.heading : v.heading + Math.PI;
         this.yaw += angDiff(this.yaw, behind) * Math.min(1, dt * 2.5);
         this.pitch += (0.18 - this.pitch) * Math.min(1, dt * 1.5);
@@ -233,7 +234,8 @@ export class Player extends Character {
     cam.lookAt(this.camLook);
     if (G.shake > 0) { cam.position.x += (Math.random() - 0.5) * G.shake * 0.3; cam.position.y += (Math.random() - 0.5) * G.shake * 0.3; G.shake = Math.max(0, G.shake - dt * 2.5); }
     if (G.recoil > 0) { this.pitch -= G.recoil * 0.25; G.recoil *= Math.exp(-dt * 12); }
-    const fov = v ? 62 + Math.min(v.speed * 0.25, 14) : this.aiming ? (this.weapon === 'rifle' ? 42 : 50) : 62;
+    const F0 = G.settings?.fov || 62; // field of view from the settings menu
+    const fov = v ? F0 + Math.min(v.speed * 0.25, 14) : this.aiming ? (this.weapon === 'rifle' ? 42 : 50) * F0 / 62 : F0;
     cam.fov = lerp(cam.fov, fov, Math.min(1, dt * 5)); cam.updateProjectionMatrix();
   }
 }

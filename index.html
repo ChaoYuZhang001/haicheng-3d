@@ -19,19 +19,26 @@
 <div id="loading"><div class="logo">海城<span>风云</span></div><div class="bar"><i></i></div><div id="loadtxt">正在加载引擎…</div></div>
 
 <div id="menu">
-  <div class="menu-card">
-    <div class="logo">海城<span>风云</span></div>
-    <div class="tag">HAICHENG STORIES · 一座以上海为原型的开放世界</div>
-    <p class="story"><span>三年前，父亲死于一场“意外”。</span><br><span>如今你回到海城，</span><span>外滩的钟声、</span><span>陆家嘴的灯火、</span><span>老城厢的面馆都还在，</span><br><span>黑虎帮和他们背后的华盛集团</span><span>也还在。</span></p>
-    <label>主角名字 <input id="heroName" value="陈龙" maxlength="6"></label>
-    <label>画质 <select id="quality"><option value="0">流畅（无阴影）</option><option value="1">均衡</option><option value="2">高画质</option></select><span class="hint">切换后自动重新加载</span></label>
-    <label>游戏时间 <select id="timeMode"><option value="real">真实时间（跟随本机时钟）</option><option value="fast">加速（24 分钟一天）</option></select></label>
-    <div class="btns"><button id="btnContinue">继续游戏</button><button id="btnNew" class="sec">新游戏</button></div>
-    <a id="btnIntro" class="link">▶ 重看开场（含配乐）</a>
-    <div id="continueInfo"></div>
-    <div class="keys"><b>WASD</b> 移动/驾驶 · <b>鼠标</b> 视角 · <b>左键</b> 攻击 · <b>右键</b> 瞄准 · <b>Shift</b> 冲刺 · <b>空格</b> 跳/手刹 · <b>F</b> 上下车/互动 · <b>Q/E/1-6</b> 武器 · <b>R</b> 换弹 · <b>C</b> 蹲下 · <b>Y</b> 任务重试 · <b>G</b> 载客/赛车 · <b>直升机</b> 空格升/Shift降 · <b>M</b> 地图 · <b>T</b> 电台 · <b>Esc</b> 暂停</div>
-    <div class="note">原创作品，所有人物、帮派、公司均为虚构。</div>
-    <a class="gh" href="https://github.com/ChaoYuZhang001/haicheng-3d" target="_blank" rel="noopener">GitHub 项目地址：github.com/ChaoYuZhang001/haicheng-3d</a>
+  <div class="menu-card wide">
+    <div class="mcol hero">
+      <div class="logo">海城<span>风云</span></div>
+      <div class="tag">HAICHENG STORIES · 一座以上海为原型的开放世界</div>
+      <p class="story"><span>三年前，父亲死于一场“意外”。</span><br><span>如今你回到海城，</span><span>外滩的钟声、</span><span>陆家嘴的灯火、</span><span>老城厢的面馆都还在，</span><br><span>黑虎帮和他们背后的华盛集团</span><span>也还在。</span></p>
+      <div class="btns"><button id="btnContinue">继续游戏</button><button id="btnNew" class="sec">新游戏</button></div>
+      <div id="continueInfo"></div>
+      <a id="btnIntro" class="link">▶ 重看开场（含配乐）</a>
+    </div>
+    <div class="mcol side">
+      <div class="opts">
+        <label><span>主角名字</span><input id="heroName" value="陈龙" maxlength="6"></label>
+        <label><span>画质</span><select id="quality"><option value="0">流畅（无阴影，省电）</option><option value="1">均衡</option><option value="2">高画质</option></select></label>
+        <label><span>游戏时间</span><select id="timeMode"><option value="real">真实时间（跟随本机时钟）</option><option value="fast">加速（24 分钟一天）</option></select></label>
+        <div class="hint">切换画质会自动重新加载</div>
+      </div>
+      <details class="keys"><summary>操作说明</summary><div><b>WASD</b> 移动/驾驶 · <b>鼠标</b> 视角 · <b>左键</b> 攻击 · <b>右键</b> 瞄准 · <b>Shift</b> 冲刺 · <b>空格</b> 跳/手刹 · <b>F</b> 上下车/互动 · <b>Q/E/1-6</b> 武器 · <b>R</b> 换弹 · <b>C</b> 蹲下 · <b>Y</b> 任务重试 · <b>G</b> 载客/赛车 · <b>直升机</b> 空格升/Shift降 · <b>M</b> 地图 · <b>T</b> 电台 · <b>Esc</b> 暂停</div><div class="tk">手机/平板：左半屏拖动走路/开车 · 右半屏滑动转视角 · 右下角按钮操作</div></details>
+      <a class="ghbtn" href="https://github.com/ChaoYuZhang001/haicheng-3d" target="_blank" rel="noopener"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg><span>GitHub · ChaoYuZhang001/haicheng-3d</span></a>
+      <div class="note">原创作品，所有人物、帮派、公司均为虚构。</div>
+    </div>
     <button id="btnMusic" class="mute" title="主菜单音乐">♪ 音乐：开</button>
   </div>
 </div>
@@ -43,7 +50,7 @@
   <label>帧率上限 <select id="fpsCap"><option value="60">60 帧</option><option value="30">30 帧（省电、降温）</option><option value="0">不限制</option></select></label>
   <label>游戏时间 <select id="timeMode2"><option value="real">真实时间（跟随本机时钟）</option><option value="fast">加速（24 分钟一天）</option></select></label>
   <div class="btns"><button id="btnResume">继续</button><button id="btnReload" class="sec">应用画质（重新加载）</button></div>
-  <a class="gh" href="https://github.com/ChaoYuZhang001/haicheng-3d" target="_blank" rel="noopener">GitHub：github.com/ChaoYuZhang001/haicheng-3d</a>
+  <a class="ghbtn" href="https://github.com/ChaoYuZhang001/haicheng-3d" target="_blank" rel="noopener"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg><span>GitHub 项目地址</span></a>
   <div class="keys"><b>WASD</b> 移动/驾驶 · <b>鼠标</b> 视角 · <b>左键</b> 攻击 · <b>右键</b> 瞄准 · <b>Shift</b> 冲刺 · <b>空格</b> 跳/手刹 · <b>F</b> 上下车/抢车/乘电梯/背后制服 · <b>Q/E/滚轮/1-6</b> 换武器 · <b>狙击枪</b> 右键开镜、滚轮调倍率 · <b>Y</b> 任务失败后重试 · <b>R</b> 换弹 · <b>M</b> 地图 · <b>T</b> 换电台 · <b>H</b> 喇叭 · <b>C</b> 蹲下 / 视角回正（驾车） · <b>G</b> 出租车载客 / 街头赛车 / 退出活动 · <b>直升机</b> 空格 上升 / Shift 下降 / A·D 转向</div>
 </div></div>
 
@@ -81,7 +88,8 @@
   <div id="hurt"></div>
   <div id="wasted">住院了</div>
   <div id="stick"><div id="knob"></div></div>
-  <div class="touchpad"><div class="tbtn" id="tFire">射击</div><div class="tbtn" id="tEnter">上车</div><div class="tbtn" id="tJump">跳/刹</div><div class="tbtn" id="tDown" style="display:none">下降</div><div class="tbtn" id="tWeapon">武器</div><div class="tbtn" id="tSide">活动</div><div class="tbtn" id="tMap">地图</div></div>
+  <div class="touchpad"><div class="tbtn" id="tFire">射击</div><div class="tbtn" id="tAim">瞄准</div><div class="tbtn" id="tEnter">上车</div><div class="tbtn" id="tJump">跳</div><div class="tbtn" id="tDown" style="display:none">下降</div><div class="tbtn" id="tWeapon">武器</div><div class="tbtn" id="tReload">换弹</div><div class="tbtn" id="tCrouch">蹲下</div></div>
+  <div class="touchtop"><div class="tbtn" id="tRetry" style="display:none">↻ 重试任务</div><div class="tbtn" id="tSide">活动</div><div class="tbtn" id="tMap">地图</div><div class="tbtn" id="tPause">Ⅱ</div></div>
 </div>
 <script type="module" src="js/main.js"></script>
 </body>
