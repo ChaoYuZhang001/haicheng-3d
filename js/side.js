@@ -328,8 +328,8 @@ function startRace(r) {
   const pp = at(3); v.pos.set(pp.x, groundY(pp.x, pp.z), pp.z); v.vel.set(0, 0, 0); v.heading = head; v.steer = 0; P().yaw = head;
   const rivals = [];
   for (let i = 0; i < 3; i++) {
-    const q = at(i), rv = new Vehicle(['sports', 'police'].includes(v.type) || (v.tune?.eng ?? 0) >= 2 ? 'sports' : 'sedan', RIVAL_COLS[i], q.x, q.z, head); // a tuned engine brings out the sports cars
-    rv.keep = true; rv.locked = true; rv.mode = 'mission'; rv.ai = {}; rv.ci = 0; rv.skill = 0.72 + i * 0.05 - (rv.type === 'sports' ? 0.06 : 0); rv.racer = true; rv.lane = 2 + i * 2.3;
+    const q = at(i), rv = new Vehicle(v.type === 'super' ? 'super' : ['sports', 'police'].includes(v.type) || (v.tune?.eng ?? 0) >= 2 ? 'sports' : 'sedan', RIVAL_COLS[i], q.x, q.z, head); // the field matches your car
+    rv.keep = true; rv.locked = true; rv.mode = 'mission'; rv.ai = {}; rv.ci = 0; rv.skill = 0.72 + i * 0.05 - (rv.type === 'sports' ? 0.06 : rv.type === 'super' ? 0.09 : 0); rv.racer = true; rv.lane = 2 + i * 2.3;
     rv.vTop = (rv.t.accel - 0.3) / (rv.t.accel / rv.t.max + 0.08); // flat-out speed, where engine force meets drag in vehicles.js drive()
     const d = new Ped({ x: q.x, z: q.z, look: { top: 0x222222, bottom: 0x111111, female: false }, role: 'civ' }); d.vehicle = rv; d.mesh.visible = false; rv.driver = d; d.keep = true;
     // race cars are built tough: knocks from traffic shouldn't knock a rival out of the race

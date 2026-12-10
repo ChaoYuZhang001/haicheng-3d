@@ -2,7 +2,7 @@
 import { G } from './state.js';
 import { createScore } from './score.js';
 
-let ctx, master, engOsc, engOsc2, engGain, engFilter, sirenOsc, sirenGain, noiseBuf, radio, ambient;
+let ctx, master, engOsc, engOsc2, engGain, engFilter, sirenOsc, sirenGain, noiseBuf, radio, ambient, chopLfo, chopLevel;
 export function initAudio() {
   if (ctx) { ctx.resume(); return; }
   ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -16,6 +16,15 @@ export function initAudio() {
   engGain = ctx.createGain(); engGain.gain.value = 0;
   engOsc.connect(engFilter); engOsc2.connect(engFilter); engFilter.connect(engGain); engGain.connect(master);
   engOsc.start(); engOsc2.start();
+  // helicopter rotor: low filtered noise whose level an LFO pulses once per blade pass
+  const chopSrc = ctx.createBufferSource(); chopSrc.buffer = noiseBuf; chopSrc.loop = true;
+  const chopF = ctx.createBiquadFilter(); chopF.type = 'lowpass'; chopF.frequency.value = 260; chopF.Q.value = 1.2;
+  const chopAmp = ctx.createGain(); chopAmp.gain.value = 1; // the LFO swings this between 0 and 2: one pulse per cycle
+  chopLevel = ctx.createGain(); chopLevel.gain.value = 0;
+  chopLfo = ctx.createOscillator(); chopLfo.type = 'sine'; chopLfo.frequency.value = 18;
+  const depth = ctx.createGain(); depth.gain.value = 1; chopLfo.connect(depth); depth.connect(chopAmp.gain);
+  chopSrc.connect(chopF); chopF.connect(chopAmp); chopAmp.connect(chopLevel); chopLevel.connect(master);
+  chopSrc.start(); chopLfo.start();
   // siren
   sirenOsc = ctx.createOscillator(); sirenOsc.type = 'triangle'; sirenGain = ctx.createGain(); sirenGain.gain.value = 0;
   sirenOsc.connect(sirenGain); sirenGain.connect(master); sirenOsc.start();
@@ -109,14 +118,30 @@ export function updateAudio(dt) {
   if (!ctx) return;
   const v = G.player?.vehicle;
   const t = ctx.currentTime;
-  if (v && !v.dead) {
+  if (v && !v.dead && v.kind === 'heli') {
+    // turbine whine plus blade chop: the gain pulses once per blade pass (4 blades, ~5 rev/s at full spool)
+    const r = v.rotor || 0;
+    engOsc.frequency.setTargetAtTime(60 + r * 25, t, 0.3); engOsc2.frequency.setTargetAtTime(700 + r * 1100, t, 0.4);
+    engFilter.frequency.setTargetAtTime(500 + r * 900, t, 0.2);
+    engGain.gain.setTargetAtTime(r * 0.035, t, 0.2); // turbine whine under the chop
+    chopLfo.frequency.setTargetAtTime(3 + r * 10, t, 0.3); // ~13 blade passes a second at full spool
+    chopLevel.gain.setTargetAtTime(r * 1.2, t, 0.2);
+  } else if (v && !v.dead && v.t.electric) {
+    // electric motor: no gears, a thin whine rising smoothly with speed, almost silent at a standstill
+    const k = Math.abs(v.speedF) / v.t.max;
+    engOsc.frequency.setTargetAtTime(180 + k * 1500, t, 0.08); engOsc2.frequency.setTargetAtTime(90 + k * 750, t, 0.08);
+    engFilter.frequency.setTargetAtTime(500 + k * 2200, t, 0.1);
+    engGain.gain.setTargetAtTime(0.004 + k * 0.03 + (G.keys.KeyW ? 0.008 : 0), t, 0.15);
+  } else if (v && !v.dead) {
     const rpm = Math.abs(v.speedF) / v.t.max;
     const gear = Math.min(4, Math.floor(rpm * 5)), inGear = rpm * 5 - gear;
-    const f = 38 + inGear * 55 + gear * 8 + (G.keys.KeyW ? 10 : 0);
+    const big = v.type === 'super' ? 0.8 : 1; // the V12 sits lower and louder
+    const f = (38 + inGear * 55 + gear * 8 + (G.keys.KeyW ? 10 : 0)) * big;
     engOsc.frequency.setTargetAtTime(f, t, 0.05); engOsc2.frequency.setTargetAtTime(f * 0.5, t, 0.05);
     engFilter.frequency.setTargetAtTime(300 + rpm * 1400, t, 0.1);
-    engGain.gain.setTargetAtTime(0.09 + rpm * 0.06, t, 0.1);
+    engGain.gain.setTargetAtTime((0.09 + rpm * 0.06) * (v.type === 'super' ? 1.35 : 1), t, 0.1);
   } else engGain.gain.setTargetAtTime(0, t, 0.1);
+  if (!(v && !v.dead && v.kind === 'heli')) chopLevel.gain.setTargetAtTime(0, t, 0.3);
   // siren if any police car with siren near
   let near = 1e9;
   if (G.wanted > 0) for (const c of G.vehicles) if (c.type === 'police' && c.siren && !c.dead) {

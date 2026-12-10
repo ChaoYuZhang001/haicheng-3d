@@ -165,7 +165,15 @@ export function buildStreet(scene, instances) {
     trees[k].push([x, z, t[2], rnd() * 6.3, rnd()]);
   }
   instances.tree.length = 0; // env.js no longer draws the generic tree
-  // 2) Pudong street trees (world.js only plants them in Puxi)
+  // 2) 徐汇 (the old French Concession): rows of big plane trees every 9 m along both kerbs, their crowns meeting over the road
+  for (const b of blocks) {
+    if (!(b.cx < -430 && b.cz > 110)) continue;
+    if (RESERVED.has(`${Math.round(b.cx)},${Math.round(b.cz)}`)) continue;
+    const add = (x, z) => { if (!trees.plane.some((t) => Math.abs(t[0] - x) < 3 && Math.abs(t[1] - z) < 3)) trees.plane.push([x, z, rr(1.6, 1.85), rnd() * 6.3, rnd(), true]); };
+    for (let x = b.x0 + 4.5; x < b.x1 - 2; x += 9) { add(x, b.z0 + 1.6); add(x, b.z1 - 1.6); }
+    for (let z = b.z0 + 4.5; z < b.z1 - 2; z += 9) { add(b.x0 + 1.6, z); add(b.x1 - 1.6, z); }
+  }
+  // 3) Pudong street trees (world.js only plants them in Puxi)
   for (const b of blocks) {
     const k = streetTreeSpecies(b); if (!k) continue;
     if (RESERVED.has(`${Math.round(b.cx)},${Math.round(b.cz)}`)) continue;
@@ -176,7 +184,18 @@ export function buildStreet(scene, instances) {
   for (const k in trees) {
     const list = trees[k]; if (!list.length) continue; treeCount += list.length;
     const sp = SP[k], [h, sat, l] = sp.leaf;
-    const place = ([x, z, sc, rot], d) => { d.position.set(x, groundY(x, z), z); d.rotation.set(0, rot, 0); d.scale.setScalar(sc); };
+    const place = ([x, z, sc, rot, , big], d) => {
+      d.position.set(x, groundY(x, z), z); d.rotation.set(0, rot, 0); d.scale.setScalar(sc);
+      if (big) { // tip the crown toward the street: the trunks rise from the kerb and arch over the carriageway
+        const b = blocks.find((bb) => x >= bb.x0 - 1 && x <= bb.x1 + 1 && z >= bb.z0 - 1 && z <= bb.z1 + 1);
+        if (b) {
+          const e = [[x - b.x0, -1, 0], [b.x1 - x, 1, 0], [z - b.z0, 0, -1], [b.z1 - z, 0, 1]].sort((p, q) => p[0] - q[0])[0];
+          const k = 0.34; // ~20°: at 1.6x scale the crown (about 10 m up) reaches ~3.5 m out over the carriageway
+          d.quaternion.setFromEuler(new THREE.Euler(e[2] * k, 0, -e[1] * k)).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rot));
+          d.scale.set(sc * 1.25, sc, sc * 1.25); // wider, flatter crowns
+        }
+      }
+    };
     tiled(scene, sp.trunk, new THREE.MeshStandardMaterial({ color: sp.bark, roughness: 1 }), list, place, null);
     tiled(scene, sp.leaves, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, flatShading: true }), list, place,
       ([, , , , v], col) => (k === 'ginkgo' && v < 0.35 ? col.setHSL(0.12 + v * 0.05, 0.75, 0.45) : col.setHSL(h + (v - 0.5) * 0.05, sat, l * (0.6 + v * 0.25))));

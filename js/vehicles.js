@@ -15,6 +15,8 @@ export const TYPES = {
   van:    { L: 5.0, W: 2.0, H: 2.15, r: 0.36, accel: 6.5, max: 36, grip: 5.5, mass: 1.6, name: '面包车' },
   bus:    { L: 11, W: 2.5, H: 3.1, r: 0.5, accel: 4, max: 26, grip: 5, mass: 5, name: '公交车' },
   police: { L: 4.7, W: 1.88, H: 1.5, r: 0.34, accel: 12, max: 58, grip: 8, mass: 1.1, name: '警车' },
+  ev:     { L: 4.72, W: 1.92, H: 1.44, r: 0.35, accel: 15, max: 58, grip: 8, mass: 1.15, name: '电动轿车', electric: true }, // instant torque, quiet
+  super:  { L: 4.62, W: 2.04, H: 1.13, r: 0.36, accel: 20, max: 82, grip: 9.5, mass: 0.95, name: '超级跑车' },
   // kind: how it moves (cars have none). wb = effective wheelbase for steering
   bike:   { kind: 'bike', L: 2.1, W: 0.8, H: 1.25, r: 0.32, accel: 14, max: 58, grip: 9, mass: 0.35, wb: 2.8, name: '摩托车' },
   boat:   { kind: 'boat', L: 6.4, W: 2.3, H: 1.5, r: 0.3, accel: 11, max: 52, grip: 1.8, mass: 1.4, name: '快艇' },
@@ -25,6 +27,8 @@ const BOAT_PAINT = [0x1d3f7a, 0xb3261e, 0x111214, 0x2b7fd4, 0x2e7d4f, 0xf2f2f2];
 const HELI_PAINT = [0x1a1a1c, 0xf2f2f2, 0xb3261e, 0x1d3f7a, 0xd6a400];
 export const isWaterKind = (v) => v.kind === 'boat';
 const PAINT = [0xf2f2f2, 0x111214, 0x8a8f96, 0x9c1c22, 0x1d3f7a, 0x2c2c33, 0xc9c3b6, 0x3a5a40, 0x5e1d3c, 0xd6d6d6];
+const EV_PAINT = [0xf4f4f2, 0x0c0d0f, 0x9aa0a6, 0x1b4f9c, 0xb5121b, 0x3a3d42];
+const SUPER_PAINT = [0x8fd400, 0xf2a900, 0xff6a13, 0xb5121b, 0x0c0d0f, 0xf4f4f2, 0x1b4f9c, 0x6a2c91];
 const paintCache = new Map();
 function paint(c) {
   if (!paintCache.has(c)) paintCache.set(c, new THREE.MeshPhysicalMaterial({ color: c, metalness: 0.55, roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.08 }));
@@ -66,7 +70,7 @@ const CRAFT = {
 function buildGeos(type) {
   if (geoCache[type]) return geoCache[type];
   const t = TYPES[type], L = t.L, W = t.W, H = t.H, r = t.r, l = L / 2;
-  const base = r * 0.9, belt = type === 'sports' ? H * 0.62 : type === 'bus' || type === 'van' ? H * 0.5 : H * 0.64;
+  const base = r * 0.9, belt = type === 'sports' ? H * 0.62 : type === 'super' ? H * 0.6 : type === 'ev' ? H * 0.62 : type === 'bus' || type === 'van' ? H * 0.5 : H * 0.64;
   let lower, cabin, roofLen, roofZ;
   if (type === 'bus') {
     lower = [[-l, base], [l, base], [l, belt], [-l, belt]];
@@ -76,6 +80,18 @@ function buildGeos(type) {
     lower = [[-l, base], [l, base], [l, belt], [l - 0.6, belt + 0.1], [-l, belt + 0.1]];
     cabin = [[-l + 0.1, belt + 0.1], [l - 0.6, belt + 0.1], [l - 1.3, H - 0.08], [-l + 0.1, H - 0.08]];
     roofLen = L - 1.4; roofZ = -0.6;
+  } else if (type === 'ev') {
+    // smooth fastback: short rounded nose, glass running almost to the tail
+    lower = [[-l, base], [l, base], [l, belt - 0.2], [l - 0.35, belt - 0.02], [-l + 0.1, belt + 0.04], [-l, belt - 0.08]];
+    const top = H - 0.05, hoodEnd = l - L * 0.25, trunkStart = -l + L * 0.07;
+    cabin = [[trunkStart, belt + 0.02], [hoodEnd, belt], [hoodEnd - L * 0.22, top], [trunkStart + L * 0.34, top]];
+    roofLen = L * 0.2; roofZ = hoodEnd - L * 0.32;
+  } else if (type === 'super') {
+    // mid-engine wedge: knife-edge nose, cabin pushed forward, long flat engine deck
+    lower = [[-l, base], [l, base], [l, base + 0.2], [l - 1.0, belt - 0.06], [-l + 0.15, belt + 0.06], [-l, belt - 0.04]];
+    const top = H - 0.04, hoodEnd = l - L * 0.36, trunkStart = -l + L * 0.33;
+    cabin = [[trunkStart, belt + 0.03], [hoodEnd, belt - 0.02], [hoodEnd - L * 0.2, top], [trunkStart + L * 0.07, top]];
+    roofLen = L * 0.1; roofZ = (hoodEnd - L * 0.2 + trunkStart + L * 0.07) / 2;
   } else {
     const hoodEnd = l - L * (type === 'sports' ? 0.32 : 0.27), trunkStart = -l + L * (type === 'suv' ? 0.08 : 0.2);
     lower = [[-l, base], [l, base], [l, belt - 0.12], [l - 0.25, belt], [-l + 0.1, belt + 0.02], [-l, belt - 0.1]];
@@ -115,7 +131,7 @@ export function carModel(type, color) {
   const pm = paint(color);
   const lower = new THREE.Mesh(g.lower, pm), cabin = new THREE.Mesh(g.cabin, glassMat), roof = new THREE.Mesh(g.roof, pm);
   lower.castShadow = cabin.castShadow = roof.castShadow = true; lower.receiveShadow = true;
-  body.add(lower, cabin, roof);
+  body.add(lower, cabin); if (type !== 'ev') body.add(roof); // the EV's whole cabin top is glass
   for (const s of [1, -1]) {
     const b = new THREE.Mesh(g.bumper, trimMat); b.position.set(0, g.base + 0.12, s * (L / 2 + 0.02)); body.add(b);
   }
@@ -138,16 +154,16 @@ export function carModel(type, color) {
   }
   // side mirrors, door handles and a door seam (cars only)
   if (type !== 'bus') {
-    const mz = type === 'van' ? L / 2 - 1.0 : L / 2 - L * (type === 'sports' ? 0.36 : 0.31);
+    const mz = type === 'van' ? L / 2 - 1.0 : L / 2 - L * (type === 'sports' ? 0.36 : type === 'super' ? 0.38 : 0.31);
     for (const sx of [-1, 1]) {
       const m = new THREE.Mesh(g.mirror, pm); m.position.set(sx * (W / 2 - 0.02), g.belt + 0.08, mz); m.scale.x = sx; body.add(m);
       const hz = type === 'van' ? [0.2] : [mz - 0.55, mz - 1.55].filter((z) => z > -L / 2 + 0.8);
       for (const z of hz) { const h = new THREE.Mesh(g.handle, chromeMat); h.position.set(sx * (W / 2 + 0.005), g.belt - 0.1, z); body.add(h); }
-      if (type !== 'van' && type !== 'sports') { const sm = new THREE.Mesh(g.seam, trimMat); sm.position.set(sx * (W / 2 + 0.003), (g.belt + g.base) / 2 + 0.02, mz - 1.05); body.add(sm); }
+      if (type !== 'van' && type !== 'sports' && type !== 'super') { const sm = new THREE.Mesh(g.seam, trimMat); sm.position.set(sx * (W / 2 + 0.003), (g.belt + g.base) / 2 + 0.02, mz - 1.05); body.add(sm); }
     }
   }
   // grille and number plates
-  const gr = new THREE.Mesh(g.grille, trimMat); gr.position.set(0, lightY - (type === 'bus' || type === 'van' ? 0.2 : 0.02), L / 2 + 0.035); body.add(gr);
+  if (type !== 'ev') { const gr = new THREE.Mesh(g.grille, trimMat); gr.position.set(0, lightY - (type === 'bus' || type === 'van' ? 0.2 : type === 'super' ? 0.12 : 0.02), L / 2 + 0.035); if (type === 'super') gr.scale.set(1.5, 0.8, 1); body.add(gr); }
   for (const sz of [1, -1]) { const pl = new THREE.Mesh(g.plate, plateMat); pl.position.set(0, g.base + 0.12, sz * (L / 2 + 0.09)); body.add(pl); }
   const extra = {};
   if (type === 'taxi') {
@@ -163,6 +179,23 @@ export function carModel(type, color) {
   }
   if (type === 'bus') {
     const stripe = new THREE.Mesh(new THREE.BoxGeometry(W + 0.02, 0.3, L - 0.2), paint(0xd8d8d8)); stripe.position.y = g.belt - 0.3; body.add(stripe);
+  }
+  if (type === 'ev') {
+    // full-width light bars front and back; the roof is the cabin glass itself
+    const fb = new THREE.Mesh(new THREE.BoxGeometry(W * 0.86, 0.035, 0.04), headMat); fb.position.set(0, lightY + 0.06, L / 2 + 0.02); body.add(fb);
+    const rb = new THREE.Mesh(new THREE.BoxGeometry(W * 0.9, 0.05, 0.04), tailMat); rb.position.set(0, g.belt - 0.06, -L / 2 - 0.02); body.add(rb);
+  }
+  if (type === 'super') {
+    // side air intakes, slatted engine cover, rear diffuser, a fixed wing, quad exhausts, Y-shaped light strips
+    for (const sx of [-1, 1]) {
+      const intake = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.26, 0.9), archMat); intake.position.set(sx * (W / 2 + 0.005), g.belt - 0.2, -0.45); intake.rotation.x = -0.25; body.add(intake);
+      const strut = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.28, 0.12), trimMat); strut.position.set(sx * 0.55, g.belt + 0.2, -L / 2 + 0.3); body.add(strut);
+      const yl = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.03, 0.03), headMat); yl.position.set(sx * (W / 2 - 0.32), lightY + 0.04, L / 2 - 0.02); yl.rotation.z = sx * 0.35; body.add(yl);
+    }
+    for (let i = 0; i < 4; i++) { const sl = new THREE.Mesh(new THREE.BoxGeometry(W * 0.5, 0.02, 0.06), trimMat); sl.position.set(0, g.belt + 0.075, -L / 2 + 0.55 + i * 0.16); body.add(sl); }
+    const wing = new THREE.Mesh(new THREE.BoxGeometry(W * 0.92, 0.04, 0.32), trimMat); wing.position.set(0, g.belt + 0.34, -L / 2 + 0.28); wing.rotation.x = 0.12; body.add(wing);
+    const dif = new THREE.Mesh(new THREE.BoxGeometry(W * 0.8, 0.14, 0.3), trimMat); dif.position.set(0, g.base + 0.06, -L / 2 + 0.1); body.add(dif);
+    for (const sx of [-0.16, -0.05, 0.05, 0.16]) { const ex = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.1, 10).rotateX(Math.PI / 2), chromeMat); ex.position.set(sx, g.base + 0.18, -L / 2 - 0.02); body.add(ex); }
   }
   return { root, body, wheels, extra, paint: pm };
 }
@@ -209,7 +242,7 @@ export class Vehicle {
     this.type = type; this.t = TYPES[type]; this.kind = this.t.kind || 'car';
     const k = this.kind;
     this.model = carModel(type, color ?? (type === 'taxi' ? rpick([0x23b0a5, 0xd8b23a, 0x2b7fd4]) : type === 'police' ? 0xf4f4f4 : type === 'bus' ? 0x2e7d4f
-      : k === 'bike' ? rpick(BIKE_PAINT) : k === 'boat' ? rpick(BOAT_PAINT) : k === 'heli' ? rpick(HELI_PAINT) : rpick(PAINT)));
+      : type === 'ev' ? rpick(EV_PAINT) : type === 'super' ? rpick(SUPER_PAINT) : k === 'bike' ? rpick(BIKE_PAINT) : k === 'boat' ? rpick(BOAT_PAINT) : k === 'heli' ? rpick(HELI_PAINT) : rpick(PAINT)));
     this.mesh = this.model.root; G.scene.add(this.mesh);
     this.pos = new THREE.Vector3(x, k === 'boat' ? WATER_Y + 0.23 : groundY(x, z), z); this.vel = new THREE.Vector3(); this.vy = 0;
     this.heading = heading; this.steer = 0; this.speedF = 0;

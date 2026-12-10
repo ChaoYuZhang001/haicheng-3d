@@ -87,6 +87,7 @@ async function boot() {
   // parked cars + world pickups
   spawnParked(-330, -92, 0, 'sports'); spawnParked(-100, -470, Math.PI, 'sedan'); spawnParked(100, -60, 0, 'suv');
   spawnParked(210, 120, Math.PI, 'police'); spawnParked(-540, 200, 0, 'sports'); spawnParked(430, 300, 0, 'van');
+  spawnParked(-641, 300, 0, 'super'); spawnParked(219, -300, Math.PI, 'super'); spawnParked(-421, 520, 0, 'ev'); spawnParked(-311, 80, Math.PI, 'ev');
   initFleet(); // boats at the docks, helicopters on the pads, motorbikes at the kerb
   for (const [k, x, z, a] of [['pistol', -440, -60, 48], ['smg', -150, -470, 90], ['shotgun', 300, -60, 24], ['rifle', -660, 640, 90], ['health', -310, -220, 0], ['health', 220, -330, 0], ['armor', -95, -500, 0], ['armor', 556, 300, 0], ['health', -150, 200, 0], ['smg', 556, 120, 90]])
     addPickup(k, x, 0.15, z, a, 60);

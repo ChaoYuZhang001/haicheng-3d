@@ -46,7 +46,8 @@ export function spawnTraffic(rMin = 80, rMax = CAR_R, type) {
   if (v.kind === 'bike') v.mount(drv); // riders are out in the open
   v.sync(); return v;
 }
-function pickType() { const r = Math.random(); return r < 0.42 ? 'sedan' : r < 0.6 ? 'taxi' : r < 0.72 ? 'suv' : r < 0.8 ? 'van' : r < 0.86 ? 'bus' : r < 0.91 ? 'sports' : r < 0.94 ? 'police' : 'bike'; }
+// Shanghai traffic: plenty of electric cars, the odd supercar
+function pickType() { const r = Math.random(); return r < 0.36 ? 'sedan' : r < 0.52 ? 'taxi' : r < 0.62 ? 'suv' : r < 0.7 ? 'ev' : r < 0.77 ? 'van' : r < 0.83 ? 'bus' : r < 0.88 ? 'sports' : r < 0.895 ? 'super' : r < 0.93 ? 'police' : 'bike'; }
 
 export function spawnParked(x, z, heading, type) { let t = type || pickType(); if (!type && t === 'bike') t = 'sedan'; const v = new Vehicle(t, undefined, x, z, heading); v.parked = true; v.sync(); return v; }
 
