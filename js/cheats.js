@@ -114,7 +114,7 @@ function driveJet(v, inp, dt) {
   v.pitchA = v.pitchA || 0; v.roll = v.roll || 0;
   const up = piloted ? (inp.up ? 1 : 0) - (inp.down ? 1 : 0) : 0, st = piloted ? inp.steer || 0 : 0;
   // forward speed: thrust minus drag; below ~28 m/s the wings stop lifting
-  v.spd = clamp((v.spd || 0) + (v.thr * 34 - (v.spd || 0) * 0.22 - (onGround && v.thr < 0.05 ? 18 : 0)) * dt - Math.sin(v.pitchA) * 9.8 * dt, 0, 140);
+  v.spd = clamp((v.spd || 0) + (v.thr * 22 - (v.spd || 0) * 0.24 - (onGround && v.thr < 0.05 ? 18 : 0)) * dt - Math.sin(v.pitchA) * 9.8 * dt, 0, 140);
   const lift = clamp((v.spd - 22) / 20, 0, 1);
   v.roll += ((onGround ? 0 : -st * 0.9) - v.roll) * Math.min(1, dt * 2.5);
   const pitchT = onGround ? (up > 0 && lift > 0.4 ? 0.18 : 0) : up * 0.7;
@@ -168,7 +168,12 @@ const spawnNear = (type) => {
 const giveAll = () => { const P = G.player; for (const w of Object.keys(WEAPONS)) { if (w === 'fist') continue; if (!P.inv.includes(w)) P.inv.push(w); P.ammo[w] = Math.max(P.ammo[w] || 0, (WEAPONS[w].mag || 1) * 12); } };
 const CODES = {
   TANK: ['坦克已就位', () => spawnNear('tank')],
-  FLYJET: ['战机已就位 · W 加油门，空格拉起', () => spawnNear('jet')],
+  FLYJET: ['战机升空 · W/S 油门 · A/D 转弯 · 空格拉起 · Shift 俯冲', () => {
+    // the city has no runway, so the jet starts in the air with you at the controls
+    const P = G.player, v = spawnNear('jet'); v.pos.y = Math.max(v.pos.y, 140); v.spd = 60; v.thr = 0.7; v.parked = false; v.sync();
+    P.pos.copy(v.pos); P.tryEnter();
+    if (P.vehicle !== v) { v.driver = P; v.mode = 'player'; P.vehicle = v; P.mesh.visible = false; }
+  }],
   CHOPPER: ['直升机已就位', () => spawnNear('heli')],
   SPEEDBOAT: ['快艇已就位（在江边用）', () => spawnNear('boat')],
   SUPERCAR: ['超跑已就位', () => spawnNear('super')],
