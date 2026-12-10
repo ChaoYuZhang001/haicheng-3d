@@ -12,40 +12,42 @@ const BAY = 4.6, FLOOR = 3.6;
 
 // ------------------------------------------------------------------ materials
 // one window bay (BAY x FLOOR metres) drawn once and repeated across each facade
-function bayTex(wall, win, lit, arch) {
-  const W = 92, H = 72, c = document.createElement('canvas'); c.width = W; c.height = H;
+function bayTex(wall, win, lit, arch, courses) {
+  const W = 128, H = 100, c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d');
   g.fillStyle = wall; g.fillRect(0, 0, W, H);
-  for (let i = 0; i < 500; i++) { g.fillStyle = `rgba(0,0,0,${0.03 + Math.random() * 0.06})`; g.fillRect(Math.random() * W, Math.random() * H, 2, 1); }
-  const x = 20, y = 14, w = 52, h = 46, on = Math.random() < 0.34;
+  for (let i = 0; i < 700; i++) { g.fillStyle = `rgba(0,0,0,${0.05 + Math.random() * 0.1})`; g.fillRect(Math.random() * W, Math.random() * H, 3, 1); }
+  if (courses) { g.fillStyle = 'rgba(0,0,0,0.13)'; for (let y = 0; y < H; y += 20) g.fillRect(0, y, W, 2); }
+  const x = 30, y = 16, w = 68, h = 66, on = Math.random() < 0.4;
+  g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(x + 3, y + 3, w, h); // recess shadow
   g.fillStyle = on ? lit : win;
-  if (arch) { g.beginPath(); g.rect(x, y + h / 2, w, h / 2); g.arc(x + w / 2, y + h / 2, w / 2, Math.PI, 0); g.fill(); }
+  if (arch) { g.beginPath(); g.rect(x, y + h * 0.45, w, h * 0.55); g.arc(x + w / 2, y + h * 0.45, w / 2, Math.PI, 0); g.fill(); }
   else g.fillRect(x, y, w, h);
-  g.strokeStyle = 'rgba(40,30,20,0.7)'; g.lineWidth = 3; g.strokeRect(x - 2, y - 2, w + 4, h + 4);
-  g.strokeStyle = 'rgba(255,255,255,0.3)'; g.lineWidth = 1; g.beginPath(); g.moveTo(x + w / 2, y); g.lineTo(x + w / 2, y + h); g.moveTo(x, y + h / 2); g.lineTo(x + w, y + h / 2); g.stroke();
+  g.strokeStyle = '#1c1814'; g.lineWidth = 4; g.strokeRect(x - 3, y - 3, w + 6, h + 6);
+  g.strokeStyle = 'rgba(255,255,255,0.35)'; g.lineWidth = 2; g.beginPath(); g.moveTo(x + w / 2, y); g.lineTo(x + w / 2, y + h); g.stroke();
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
   const e = document.createElement('canvas'); e.width = W; e.height = H; const eg = e.getContext('2d');
   eg.fillStyle = '#000'; eg.fillRect(0, 0, W, H);
-  if (on) { eg.fillStyle = '#fff'; if (arch) { eg.beginPath(); eg.rect(x, y + h / 2, w, h / 2); eg.arc(x + w / 2, y + h / 2, w / 2, Math.PI, 0); eg.fill(); } else eg.fillRect(x, y, w, h); }
+  if (on) { eg.fillStyle = '#fff'; if (arch) { eg.beginPath(); eg.rect(x, y + h * 0.45, w, h * 0.55); eg.arc(x + w / 2, y + h * 0.45, w / 2, Math.PI, 0); eg.fill(); } else eg.fillRect(x, y, w, h); }
   const et = new THREE.CanvasTexture(e); et.colorSpace = THREE.SRGBColorSpace; et.wrapS = et.wrapT = THREE.RepeatWrapping;
   return [t, et];
 }
 const WALLS = [
-  ['#d2c4a8', '#2c271f', '#ffd59a', true],  // warm limestone
-  ['#b9b0a2', '#26231c', '#ffc878', true],  // granite grey
-  ['#e4d8be', '#332c22', '#ffe6ae', false], // pale cream
-  ['#a89f92', '#211e19', '#ffb86a', true],  // dark granite
-  ['#cbb892', '#2e281e', '#ffd098', true],  // buff stone
-  ['#ddd2bb', '#302a21', '#fff0c4', false], // off-white stone
+  ['#b7a88a', '#241f18', '#ffd59a', true, true],   // coursed limestone
+  ['#8e877c', '#1c1915', '#ffc878', true, false],  // dark granite, arched
+  ['#d9cbae', '#2e271d', '#ffe6ae', false, false], // pale cream, square windows
+  ['#6f6a63', '#141210', '#ffb86a', false, true],  // charcoal stone, tall windows
+  ['#a8906c', '#262015', '#ffd098', true, true],   // buff sandstone
+  ['#c3b496', '#2a241b', '#fff0c4', false, true],  // warm grey stone
 ];
 let mats = null;
-const mat = (i) => (mats || (mats = WALLS.map(([w, n, l, a]) => {
-  const [map, em] = bayTex(w, n, l, a);
+const mat = (i) => (mats || (mats = WALLS.map(([w, n, l, a, c]) => {
+  const [map, em] = bayTex(w, n, l, a, c);
   const m = new THREE.MeshStandardMaterial({ map, emissiveMap: em, emissive: 0xffe0aa, emissiveIntensity: 0, roughness: 0.84, metalness: 0.03 });
   m.userData.nightGlow = 1.6; return m;
 })))[((i % 6) + 6) % 6];
 
-const SOLID = { stone: 0xcabda4, dark: 0x3c3934, cream: 0xefe4cd, bronze: 0x8d6d3b, flag: 0xb42323, green: 0x2f6b58 };
+const SOLID = { stone: 0xb3a68c, dark: 0x2e2c29, cream: 0xf2e6cc, bronze: 0x8d6d3b, flag: 0xb42323, green: 0x2f6b58 };
 const solid = {};
 function sm(k) {
   if (!solid[k]) {
@@ -117,18 +119,18 @@ function body(r) {
   bx('cream', x, Y0 + r.h, z, DEPTH + 0.4, 0.4, d + 0.4); // roof slab
   addBox(x - DEPTH / 2, x + DEPTH / 2, z - d / 2, z + d / 2, Y0 + r.h);
   // rusticated stone base, two storeys, slightly proud of the facade
-  bx('dark', FACE + 0.4, Y0, z, 0.9, 7.2, d + 0.2);
+  bx('dark', FACE + 0.9, Y0, z, 1.9, 7.4, d + 0.4);
   // colonnade: square piers along the river face
   const n = Math.max(3, Math.round(d / 5.4));
-  for (let i = 0; i < n; i++) bx('cream', FACE + 0.95, Y0, z - d / 2 + (i + 0.5) * (d / n), 0.85, 6.6, 0.75);
+  for (let i = 0; i < n; i++) bx('cream', FACE + 1.7, Y0, z - d / 2 + (i + 0.5) * (d / n), 1.5, 6.9, 1.15);
   // pilaster strips between the bays, from the base up to the cornice
   const p = Math.max(2, Math.round(d / BAY));
-  for (let i = 0; i <= p; i++) bx('stone', FACE + 0.22, Y0 + 7.2, z - d / 2 + (d * i) / p, 0.42, CORN - Y0 - 8.2, 0.46);
+  for (let i = 0; i <= p; i++) bx('stone', FACE + 0.55, Y0 + 7.4, z - d / 2 + (d * i) / p, 1.1, CORN - Y0 - 8.6, 0.8);
   // the shared cornice and the parapet above it
-  bx('cream', FACE + 0.7, CORN - 1.1, z, 1.5, 1.4, d + 1.4);
-  bx('stone', FACE + 0.3, CORN + 0.3, z, 0.55, 1.3, d * 0.98);
+  bx('cream', FACE + 1.5, CORN - 1.3, z, 3.2, 1.7, d + 2.2);
+  bx('stone', FACE + 0.6, CORN + 0.4, z, 1.2, 1.5, d * 0.98);
   // warm floodlight band just under the cornice
-  bx('glow', FACE + 0.85, CORN - 2.5, z, 0.3, 0.4, d * 0.92);
+  bx('glow', FACE + 1.9, CORN - 2.9, z, 0.5, 0.55, d * 0.9);
   if (r.attic) {
     bx('stone', x + 3, Y0 + r.h, z, DEPTH * 0.5, r.attic, d * 0.5);
     bx('cream', x + 3, Y0 + r.h + r.attic, z, DEPTH * 0.54, 0.7, d * 0.54);
