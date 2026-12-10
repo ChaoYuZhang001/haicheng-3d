@@ -138,10 +138,10 @@ export function playIntro(onDone, music) {
   el.style.display = 'flex'; title.style.opacity = 0; title.style.transform = 'scale(1.12)';
   let wall = 0, shown = -1, done = false, ending = false;
   const clock = () => (music ? Math.max(0, music.now()) : wall);
-  const finish = () => { if (done) return; done = true; el.style.display = 'none'; title.style.opacity = 0; G.cine = null; removeEventListener('keydown', skip); removeEventListener('mousedown', skip); onDone(); };
+  const finish = () => { if (done) return; done = true; el.style.display = 'none'; title.style.opacity = 0; G.cine = null; removeEventListener('keydown', skip); removeEventListener('mousedown', skip); removeEventListener('touchend', skip); onDone(); };
   const skip = () => { if (ending) return; ending = true; music?.skip(); showTitle(); setTimeout(finish, 1600); };
   const showTitle = () => { cap.style.opacity = 0; title.style.opacity = 1; title.style.transform = 'scale(1)'; };
-  addEventListener('keydown', skip); addEventListener('mousedown', skip);
+  addEventListener('keydown', skip); addEventListener('mousedown', skip); addEventListener('touchend', skip); // phones: a tap skips
   G.cine = (dt) => {
     wall += dt;
     const t = clock();

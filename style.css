@@ -160,3 +160,5 @@ body.cine #subtitle { bottom: calc(11vh + 18px); }
 /* project link in the menus */
 .gh { display: block; margin-top: 10px; font-size: 13px; color: #9fc6ff; text-decoration: none; opacity: 0.85; pointer-events: auto; }
 .gh:hover { opacity: 1; text-decoration: underline; }
+/* phones in landscape: the button pad sits low on the right so it does not cover the clock and money */
+@media (max-height: 500px) { body.touch .touchpad { grid-template-columns: repeat(3, 60px); gap: 8px; right: max(14px, env(safe-area-inset-right)); bottom: 14px; } body.touch .tbtn { width: 60px; height: 60px; font-size: 13px; } }

@@ -27,17 +27,22 @@ import { initSignals, updateSignals, initBeams, updateBeams, initWeather, update
 const $ = (id) => document.getElementById(id);
 let clockHands = [];
 const status = (t) => { $('loadtxt').textContent = t; };
+// phones that fail to load show the reason instead of a screen that ignores taps
+addEventListener('error', (e) => { if (!G.started && $('loading').style.display !== 'none') status('加载出错：' + (e.message || e.error)); });
+addEventListener('unhandledrejection', (e) => { if (!G.started && $('loading').style.display !== 'none') status('加载出错：' + (e.reason?.message || e.reason)); });
 const tick = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
 
 // ------------------------------------------------------------ settings
 const saved = JSON.parse(localStorage.getItem('haicheng-save') || 'null');
-const isMobile = /Android|iPhone|iPad/i.test(navigator.userAgent);
+const isMobile = /Android|iPhone|iPad/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)) || /[?&]touch\b/.test(location.search); // iPadOS reports a desktop UA; ?touch forces the touch layout
 G.settings = { quality: saved?.quality ?? (isMobile ? 0 : 1), sens: saved?.sens ?? 1, timeMode: saved?.timeMode ?? 'real' }; // timeMode: 'real' follows the device clock, 'fast' = 24-minute days
 G.save = () => localStorage.setItem('haicheng-save', JSON.stringify({ progress: G.progress, money: G.money, quality: G.settings.quality, sens: G.settings.sens, timeMode: G.settings.timeMode, inv: G.player.inv, ammo: G.player.ammo, clock: G.clock, side: G.sideSave, ending: G.ending || null, plugins: savePlugins(), name: $('heroName').value.trim() || '陈龙', played: G.started || !!saved?.played }));
 
 async function boot() {
   const q = G.settings.quality;
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+  // mobile GPUs drop the context when memory runs out: say so instead of freezing on a black screen
+  renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); $('loading').style.display = 'flex'; $('loading').classList.remove('ready'); status('显存不足，图形已中断 · 轻触重新加载（会自动用流畅画质）'); try { const sv = JSON.parse(localStorage.getItem('haicheng-save') || '{}'); sv.quality = 0; localStorage.setItem('haicheng-save', JSON.stringify(sv)); } catch (err) { /* private mode */ } $('loading').onclick = () => location.reload(); });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, q > 1 ? 1.5 : q > 0 ? 1.25 : 1));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.enabled = q > 0; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -154,6 +159,8 @@ addEventListener('mousedown', (e) => {
   if (G.cutscene) { cutsceneKey('Mouse' + e.button); return; }
   if (e.button === 0) G.mouse.down = true; if (e.button === 2) G.mouse.right = true;
 });
+// touch devices have no pointer lock, so the mousedown path above never reaches a cutscene: a tap outside the buttons skips it
+addEventListener('touchend', (e) => { if (G.started && !G.paused && G.cutscene && !e.target.closest?.('.tbtn, #choice, #pause')) cutsceneKey('Mouse0'); });
 addEventListener('mouseup', (e) => { if (e.button === 0) G.mouse.down = false; if (e.button === 2) G.mouse.right = false; });
 addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('wheel', (e) => {
@@ -179,12 +186,18 @@ const musicLabel = () => { $('btnMusic').textContent = musicOn ? '♪ 音乐：�
 function pressToContinue() {
   return new Promise((done) => {
     $('loading').classList.add('ready'); status(isMobile ? '轻触屏幕继续' : '按任意键继续');
-    const go = () => {
-      removeEventListener('click', go); removeEventListener('keydown', go);
-      $('loading').classList.remove('ready');
-      initAudio(); startMenuMusic(); done();
+    // iOS Safari does not send 'click' to window for taps on plain elements, so listen on the screen itself and also take touchend.
+    // The menu opens one frame later, so the same tap can't land on a menu button.
+    const el = $('loading'); let fired = false;
+    const go = (e) => {
+      if (fired) return; fired = true;
+      el.removeEventListener('click', go); el.removeEventListener('touchend', go); removeEventListener('keydown', go);
+      e?.preventDefault?.();
+      el.classList.remove('ready');
+      try { initAudio(); startMenuMusic(); } catch (err) { console.warn('menu music unavailable', err); } // no sound must never block the menu
+      setTimeout(done, 60);
     };
-    addEventListener('click', go); addEventListener('keydown', go);
+    el.addEventListener('click', go); el.addEventListener('touchend', go); addEventListener('keydown', go);
   });
 }
 function setupMenuMusic() {
@@ -192,7 +205,7 @@ function setupMenuMusic() {
   // mouse presses count as a gesture on pointerdown, touches only on pointerup; a later gesture resumes a context the browser held back
   const kick = (e) => {
     if (G.started || !musicOn || e.target.closest?.('#btnNew, #btnContinue, #btnIntro, #btnMusic')) return; // those buttons handle sound themselves
-    initAudio(); startMenuMusic();
+    try { initAudio(); startMenuMusic(); } catch (err) { /* no sound */ }
   };
   for (const ev of ['pointerdown', 'pointerup', 'keydown']) addEventListener(ev, kick);
   $('btnMusic').onclick = () => {
@@ -203,8 +216,7 @@ function setupMenuMusic() {
 }
 
 function startGame(fresh, intro = fresh) {
-  initAudio();
-  stopMenuMusic(intro ? 0.6 : 2);
+  try { initAudio(); stopMenuMusic(intro ? 0.6 : 2); } catch (err) { console.warn('audio unavailable', err); }
   if (fresh) {
     localStorage.removeItem('haicheng-save');
     G.progress = 0; G.money = 500; G.player.inv = ['fist']; G.player.ammo = {}; G.player.setWeapon('fist');
@@ -216,7 +228,7 @@ function startGame(fresh, intro = fresh) {
   $('menu').style.display = 'none';
   G.started = true; G.paused = false; canvasLock();
   const go = () => { $('hud').style.display = 'block'; G.banner(fresh || G.progress === 0 ? '海城风云' : '欢迎回来', `${G.heroName} · 走进黄色光圈开始任务`, '#ffd23b'); };
-  if (intro) { $('hud').style.display = 'none'; playIntro(go, playScore()); } else go();
+  if (intro) { $('hud').style.display = 'none'; let music = null; try { music = playScore(); } catch (err) { /* no sound */ } playIntro(go, music); } else go();
   G.save();
 }
 $('btnNew').onclick = () => { if (G.progress > 0 && !confirm('新游戏会清除当前存档进度，确定吗？')) return; startGame(true); };
