@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { blocks, CURB, groundY, addCircle, XR, ZR, M, Builder, isPedEdge, ROAD_HALF } from './world.js';
 import { species } from './street.js';
 import { G } from './state.js';
+import { registerLongtang, buildLongtang } from './longtang.js';
 
 // ax 'x' = road runs along x at z=c, from a0 to a1
 const MEDIANS = [['x', -110, 100, 650], ['z', 540, -440, 440]];
@@ -79,9 +80,11 @@ export function buildGreenery(scene) {
 
 export const plugin = {
   name: 'streets2',
+  preCity() { registerLongtang(); },
   build(scene) {
     if (!/nogreen/.test(location.search)) G.greenStats = buildGreenery(scene);
     G.roadStats = buildRoadPaint(scene);
+    G.longtangStats = buildLongtang(scene);
   },
 };
 
