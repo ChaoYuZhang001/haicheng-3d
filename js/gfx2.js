@@ -502,13 +502,13 @@ function updateStreaks(amt) {
   for (const v of G.vehicles) {
     if (v.dead || (v.kind !== 'car' && v.kind !== 'bike') || !v.mesh?.visible) continue;
     const fx = Math.sin(v.heading), fz = Math.cos(v.heading), hl = v.t.L / 2 + 0.3, y = groundY(v.pos.x, v.pos.z) + 0.03;
-    addStreak(cam, v.pos.x + fx * hl, y, v.pos.z + fz * hl, 1.2, v.kind === 'bike' ? 0.6 : 1.3, HEAD, 0.9);
-    addStreak(cam, v.pos.x - fx * hl, y, v.pos.z - fz * hl, 0.9, v.kind === 'bike' ? 0.4 : 1.1, TAIL, 0.8);
+    addStreak(cam, v.pos.x + fx * hl, y, v.pos.z + fz * hl, 1.2, v.kind === 'bike' ? 0.7 : 1.5, HEAD, 1.5);
+    addStreak(cam, v.pos.x - fx * hl, y, v.pos.z - fz * hl, 0.9, v.kind === 'bike' ? 0.5 : 1.3, TAIL, 1.4);
   }
-  for (const s of signFoot) addStreak(cam, s.x, s.y, s.z, Math.min(s.h, 14), s.w, s.c, 1);
+  for (const s of signFoot) addStreak(cam, s.x, s.y, s.z, Math.min(s.h, 14), s.w * 1.3, s.c, 1.8);
   for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) {
     const L = lampGrid.get(skey(ci + i, cj + j)); if (!L) continue;
-    for (const n of L) addStreak(cam, lampFoot[n * 3], lampFoot[n * 3 + 1], lampFoot[n * 3 + 2], 6.9, 1.25, WARM, 1);
+    for (const n of L) addStreak(cam, lampFoot[n * 3], lampFoot[n * 3 + 1], lampFoot[n * 3 + 2], 6.9, 1.7, WARM, 1.7);
   }
   streak.count = sCount;
   streak.instanceMatrix.needsUpdate = true; streak.instanceColor.needsUpdate = true;
@@ -530,7 +530,7 @@ export const plugin = {
     avMesh.visible = night > 0.25 && avLights.length > 0;
     if (avMesh.visible) {
       const on = (G.time % 1.5) < 0.45;
-      avMat.color.setRGB(on ? 3.2 : 0.12, on ? 0.12 : 0.01, on ? 0.06 : 0.01);
+      avMat.color.setRGB(on ? 1.5 : 0.1, on ? 0.015 : 0.004, on ? 0.01 : 0.004);
       if (frame % 15 === 0) scaleAvLights(G.camera.position);
     }
     // billboard floodlights follow the night glow via env.js (nightGlow); streaks need rain AND darkness
