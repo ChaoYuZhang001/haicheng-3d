@@ -529,7 +529,7 @@ function updateCharges(dt) {
     for (let k = 0; k < 3; k++) { const dx = (Math.random() - 0.5) * 0.5, dy = (Math.random() - 0.5) * 0.5, dz = (Math.random() - 0.5) * 0.5; G.fx.emit({ x: o.x + dx, y: o.y + dy, z: o.z + dz }, { x: -dx * 3, y: -dy * 3, z: -dz * 3 }, CYAN, 0.9, 0.08, 0.15, { drag: 0 }); } // sparks drawn into the coils
     if (c.t > 0) continue;
     charges.splice(i, 1);
-    railFire(s, s === G.player ? G.player.aimDir() : c.dir);
+    railFire(s, c.dir);
   }
 }
 
@@ -680,7 +680,7 @@ Object.assign(WEAPONS, {
 
 // ================================================================ placing things in the world
 const DOCK_EXTRA = [['jetski', -1, -289, '外滩码头'], ['foilboat', -1, 88, '十六铺码头'], ['foilboat', 1, -212, '陆家嘴码头'], ['jetski', 1, 461, '东岸码头']];
-const AIR_TAXI = [[-255, 60, '新天地空中出租车站'], [330, 420, '世博空中出租车站'], [160, -390, '陆家嘴空中出租车站']];
+const AIR_TAXI = [[-485, 200, '徐汇空中出租车站'], [250, 600, '世博空中出租车站'], [595, 160, '浦东空中出租车站']];
 const LINEUP = ['evpickup', 'evsuv', 'robotaxi', 'offroad', 'vintage', 'roadster', 'ebike'];
 const free = (x, z, r, y = 0.5) => { const p = { x, z }; collideCircle(p, r, y); return Math.abs(p.x - x) < 1e-3 && Math.abs(p.z - z) < 1e-3; };
 
