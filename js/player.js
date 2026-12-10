@@ -166,7 +166,7 @@ export class Player extends Character {
     this.hornT -= dt;
     this.pos.copy(v.pos); this.heading = v.heading;
     // drive-by: aim with mouse (shoot sideways/forwards)
-    if (G.mouse.down && (['pistol', 'smg'].includes(this.weapon) || (this.weapon === 'rifle' && (v.kind === 'heli' || v.kind === 'boat')))) {
+    if (G.mouse.down && v.type !== 'tank' && (['pistol', 'smg'].includes(this.weapon) || (this.weapon === 'rifle' && (v.kind === 'heli' || v.kind === 'boat')))) {
       const dir = this.aimDir(), o = v.pos.clone().add(new THREE.Vector3(0, v.kind === 'heli' ? 1.6 : 1.4, 0)).addScaledVector(dir, v.kind === 'heli' ? 3 : 1.5);
       this.fire(dir, o);
       if (!WEAPONS[this.weapon].auto) G.mouse.down = false;

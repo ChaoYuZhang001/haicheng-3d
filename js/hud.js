@@ -80,7 +80,8 @@ export function updateHud(dt) {
   for (let i = 0; i < 5; i++) stars += `<span class="${i < G.wanted ? (G.evading && Math.floor(G.time * 3) % 2 ? 'on blink' : 'on') : ''}">★</span>`;
   $('wanted').innerHTML = stars; $('wanted').style.visibility = G.wanted > 0 ? 'visible' : 'hidden';
   const w = WEAPONS[P.weapon];
-  $('weapon').innerHTML = `<div class="wname">${w.name}</div>` + (w.mag ? `<div class="ammo">${P.reloadT > 0 ? '换弹中…' : `${P.clip[P.weapon] ?? 0}<small> / ${Math.max(0, (P.ammo[P.weapon] || 0) - (P.clip[P.weapon] || 0))}</small>`}</div>` : '');
+  if (P.vehicle?.type === 'tank' && !P.vehicle.dead) { const r = (P.vehicle.gunT || 0) - G.time; $('weapon').innerHTML = `<div class="wname">主炮 · ${G.touchText('<kbd>左键</kbd>开炮')}</div><div class="ammo" style="color:${r > 0 ? '#bbb' : '#ffb347'}">${r > 0 ? `装填中 <small>${r.toFixed(1)} s</small>` : '就绪'}</div>`; } // tank gun (cheats.js)
+  else $('weapon').innerHTML = `<div class="wname">${w.name}</div>` + (w.mag ? `<div class="ammo">${P.reloadT > 0 ? '换弹中…' : `${P.clip[P.weapon] ?? 0}<small> / ${Math.max(0, (P.ammo[P.weapon] || 0) - (P.clip[P.weapon] || 0))}</small>`}</div>` : '');
   const area = areaName(f.x, f.z);
   if (area !== lastArea) { lastArea = area; const e = $('area'); e.textContent = area; e.style.opacity = 1; setTimeout(() => (e.style.opacity = 0), 3500); }
   if (P.vehicle) {
@@ -91,6 +92,7 @@ export function updateHud(dt) {
   } else $('speedo').style.display = 'none';
   if (document.body.classList.contains('touch')) {
     const heli = P.vehicle?.kind === 'heli';
+    if (P.vehicle?.type === 'tank' && $('tFire').textContent !== '开炮') $('tFire').textContent = '开炮'; // main.js relabels it every 250 ms; this runs before each render
     if (G._heliPad !== heli) { G._heliPad = heli; $('tDown').style.display = heli ? '' : 'none'; $('tJump').textContent = heli ? '上升' : '跳/刹'; }
   }
   $('timer').style.display = G.timer != null ? 'block' : 'none';
