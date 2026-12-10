@@ -20,14 +20,15 @@ import { headMat, tailMat } from './vehicles.js';
 import { initSignals, updateSignals, initBeams, updateBeams, initWeather, updateWeather, playIntro } from './extras.js';
 
 const $ = (id) => document.getElementById(id);
+let clockHands = [];
 const status = (t) => { $('loadtxt').textContent = t; };
 const tick = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
 
 // ------------------------------------------------------------ settings
 const saved = JSON.parse(localStorage.getItem('haicheng-save') || 'null');
 const isMobile = /Android|iPhone|iPad/i.test(navigator.userAgent);
-G.settings = { quality: saved?.quality ?? (isMobile ? 0 : 1), sens: saved?.sens ?? 1 };
-G.save = () => localStorage.setItem('haicheng-save', JSON.stringify({ progress: G.progress, money: G.money, quality: G.settings.quality, sens: G.settings.sens, inv: G.player.inv, ammo: G.player.ammo, clock: G.clock, side: G.sideSave, name: $('heroName').value.trim() || '陈龙', played: G.started || !!saved?.played }));
+G.settings = { quality: saved?.quality ?? (isMobile ? 0 : 1), sens: saved?.sens ?? 1, timeMode: saved?.timeMode ?? 'real' }; // timeMode: 'real' follows the device clock, 'fast' = 24-minute days
+G.save = () => localStorage.setItem('haicheng-save', JSON.stringify({ progress: G.progress, money: G.money, quality: G.settings.quality, sens: G.settings.sens, timeMode: G.settings.timeMode, inv: G.player.inv, ammo: G.player.ammo, clock: G.clock, side: G.sideSave, name: $('heroName').value.trim() || '陈龙', played: G.started || !!saved?.played }));
 
 async function boot() {
   const q = G.settings.quality;
@@ -45,7 +46,7 @@ async function boot() {
   status('正在生成城市街区…'); await tick();
   buildCity(scene);
   status('正在建造地标建筑…'); await tick();
-  buildLandmarks(scene);
+  clockHands = buildLandmarks(scene).hands;
   finalizeCity(scene); makeSigns(scene);
   if (!/nostreet/.test(location.search)) G.streetStats = buildStreet(scene, instances);
   status('正在布置天空与黄浦江…'); await tick();
@@ -70,7 +71,7 @@ async function boot() {
   G.player = new Player(start.x + 6, start.z + 4);
   G.player.yaw = Math.PI * 0.5;
   if (saved) {
-    G.progress = saved.progress || 0; G.money = saved.money ?? 500; G.clock = saved.clock ?? 12.5;
+    G.progress = saved.progress || 0; G.money = saved.money ?? 500; if (G.settings.timeMode === 'fast') G.clock = saved.clock ?? 12.5;
     for (const w of saved.inv || []) if (w !== 'fist') G.player.give(w, saved.ammo?.[w] || 30);
   }
   // put the player near the current mission giver
@@ -100,6 +101,7 @@ async function boot() {
   $('continueInfo').textContent = G.progress > 0 ? `进度：${MISSION_TITLES[G.progress] ? '下一个任务：' + MISSION_TITLES[G.progress] : '主线已通关'} · ¥${G.money}` : '';
   $('quality').value = $('quality2').value = String(G.settings.quality);
   $('sens').value = String(G.settings.sens);
+  $('timeMode').value = $('timeMode2').value = G.settings.timeMode;
   if (saved?.name) $('heroName').value = saved.name;
   // first visit: one primary "start" button that plays the opening; returning players get continue / new / replay
   const hasSave = !!saved && (saved.progress > 0 || !!saved.played);
@@ -185,7 +187,7 @@ function startGame(fresh, intro = fresh) {
   if (fresh) {
     localStorage.removeItem('haicheng-save');
     G.progress = 0; G.money = 500; G.player.inv = ['fist']; G.player.ammo = {}; G.player.setWeapon('fist');
-    const gv = GIVERS[0]; G.player.pos.set(gv.x + 4, groundY(gv.x + 4, gv.z + 4), gv.z + 4); G.clock = 17.2;
+    const gv = GIVERS[0]; G.player.pos.set(gv.x + 4, groundY(gv.x + 4, gv.z + 4), gv.z + 4); if (G.settings.timeMode === 'fast') G.clock = 17.2;
     refreshGivers(); resetSide();
   }
   G.heroName = $('heroName').value.trim() || '陈龙';
@@ -203,6 +205,7 @@ $('btnResume').onclick = () => togglePause(false);
 const applyQuality = (q) => { G.settings.quality = q; G.save(); $('menu').style.display = $('pause').style.display = 'none'; $('loading').style.display = 'flex'; status('正在切换画质…'); location.reload(); };
 $('quality').onchange = () => applyQuality(+$('quality').value);
 $('sens').oninput = () => { G.settings.sens = +$('sens').value; };
+for (const id of ['timeMode', 'timeMode2']) $(id).onchange = () => { G.settings.timeMode = $(id).value; $('timeMode').value = $('timeMode2').value = G.settings.timeMode; G.save(); };
 $('btnReload').onclick = () => applyQuality(+$('quality2').value);
 
 // mobile touch controls
@@ -306,6 +309,8 @@ function step(dt) {
   else P.updateCamera(dt);
   const focus = G.debugCam ? G.debugCam.t : P.vehicle ? P.vehicle.pos : P.pos;
   updateEnv(dt, focus); updateWeather(dt, focus); updateSignals(dt); updateBeams(); updateStreet(dt, G.camera.position);
+  // Customs House clock tower shows the game time (the real time unless the fast clock is on)
+  for (const [hr, mn] of clockHands) { hr.rotation.z = -((G.clock % 12) / 12) * Math.PI * 2; mn.rotation.z = -(G.clock % 1) * Math.PI * 2; }
   headMat.emissiveIntensity = 0.3 + G.night * 3; tailMat.emissiveIntensity = 0.3 + G.night * 1.8;
   if (G.bloom) G.bloom.strength = 0.25 + G.night * 0.7;
   updateHud(dt); updateAudio(dt);

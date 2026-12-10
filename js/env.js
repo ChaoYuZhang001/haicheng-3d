@@ -144,7 +144,8 @@ function mergeGeos(list) {
 
 let lastEnvHour = -10;
 export function updateEnv(dt, focus) {
-  G.clock = (G.clock + dt * (24 / 1440)) % 24; // 24 game hours = 24 real minutes
+  if (G.settings?.timeMode === 'fast') G.clock = (G.clock + dt * (24 / 1440)) % 24; // 24 game hours = 24 real minutes
+  else { const d = new Date(); G.clock = d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600 + d.getMilliseconds() / 3.6e6; } // real time: the device's local clock
   const h = G.clock;
   const elev = Math.sin(((h - 6) / 24) * Math.PI * 2) * 70; // degrees
   const azim = 180 - (h - 12) * 15;
