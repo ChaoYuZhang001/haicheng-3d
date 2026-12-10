@@ -438,12 +438,22 @@ function playTrailer() {
 // Shootout: the beat stutters with the gunfire. Hero: breakdown on piano, guzheng and a quiet erhu. Rain: half-time groove,
 // then the full beat for the light show. Sunrise: strings and choir climb into the title hit. End card: guzheng, fade.
 function buildScore(ctx, out, t0) {
-  const mx = createMixer(ctx, out, { gain: 1.1, thresh: -16 });
+  const mx = createMixer(ctx, out, { gain: 1, thresh: -16 });
   const G = mx.group(1), live = !mx.offline;
   compose(band(G), t0);
   // live: notes are rendered as they come within the look-ahead; idle time renders the rest of the score before that
   if (live) mx.warm((W) => compose(band(W), t0));
-  G.auto((g) => { g.setValueAtTime(1, t0 + TRAILER_LENGTH - 1.4); g.linearRampToValueAtTime(0, t0 + TRAILER_LENGTH); });
+  // section dynamics: quiet cold open, the build grows over the city shots, a breath of silence before the drop, full level
+  // for the chase, a breakdown for the hero, the rain builds into the light show, the sunrise climbs into the title, fade out
+  const S = (id) => t0 + SHOTS.find((s) => s.id === id).start, END = t0 + TRAILER_LENGTH;
+  G.auto((g) => {
+    const set = (t, v) => g.setValueAtTime(v, t), lin = (t, v) => g.linearRampToValueAtTime(v, t);
+    set(t0, 0.6); set(S('river'), 0.6); lin(S('card'), 0.8); lin(S('chaseA') - 0.32, 0.86); lin(S('chaseA') - 0.05, 0.08); set(S('chaseA'), 1);
+    set(S('shoot'), 1); lin(S('hero') - 0.05, 0.95); lin(S('hero') + 0.1, 0.6);
+    set(S('rain'), 0.62); lin(S('rain') + 0.05, 0.76); lin(S('show') - 0.05, 0.84); set(S('show'), 1);
+    set(S('sunrise') - 0.05, 1); lin(S('sunrise') + 0.1, 0.66); lin(S('title') - 0.1, 0.94); set(S('title'), 1);
+    set(S('end'), 1); lin(S('end') + 1, 0.85); set(END - 1.4, 0.85); lin(END, 0);
+  });
   G.go(live ? 6 : Infinity);
   return {
     stop(fade = 0.5) { G.fade(0, fade); G.stop(ctx.currentTime + fade + 0.05); },
@@ -497,8 +507,8 @@ function compose(B, t0) {
   { const a = S('card'), b = S('chaseA'); B.hit(a, 0.5); B.boom(a, 0.6);
     B.strings([26, 38], a, 3.3, 0.4, { attack: 0.05, release: 0.2, cutoff: 700 });
     B.braam(26, a, 0.5);
-    for (let x = a; x < b - 0.15;) { const k = (x - a) / (b - 0.15 - a); B.drum('snare', x, 0.12 + k * 0.5); x += lerp(0.3, 0.035, Math.pow(k, 1.4)); }
-    B.riser(a, b - 0.1, 0.38); B.revCym(b - 1.8, b - 0.08, 0.32); }
+    for (let x = a; x < b - 0.4;) { const k = (x - a) / (b - 0.4 - a); B.drum('snare', x, 0.12 + k * 0.5); x += lerp(0.3, 0.035, Math.pow(k, 1.4)); }
+    B.riser(a, b - 0.3, 0.38); B.revCym(b - 1.8, b - 0.3, 0.32); } // then the level ducks: a breath of silence, and the drop
   // drop: chase, helicopter, speedboat
   { const a = S('chaseA'); B.hit(a, 1); B.boom(a, 0.85); B.crash(a, 0.5); B.braam(26, a, 0.45); B.gong(a, 0.25);
     for (let j = 0; j < 7; j++) full(a + j * BAR, j, 1, { noStabs: j === 3 || j === 4 });

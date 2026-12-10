@@ -129,14 +129,14 @@ export function createScore(ctx, out) {
     if (last) B.gliss([69, 72, 74, 77, 79, 81, 84], beat(3), 0.08, 0.26); // lead-in to the next pass
   }
 
-  // fill the menu's idle time with rendering the notes the intro and the menu will need
-  if (!mx.offline) mx.warm((G) => { const B = band(G); for (let bar = 0; bar < MBARS; bar++) menuBar(B, bar * MBAR, 1, bar); intro(B, 100); });
+  // fill the menu's idle time with rendering the notes the intro (first: a new game can start any moment) and the menu's next pass will need
+  if (!mx.offline) mx.warm((G) => { const B = band(G); intro(B, -100); for (let bar = 0; bar < MBARS; bar++) menuBar(B, bar * MBAR, 1, bar); });
 
   return {
     // looping menu theme: fades in, returns { stop(fade) }. `ahead` = seconds scheduled in advance (offline tests pass a large value)
     menu(ahead = 3) {
       const G = mx.group(0), B = band(G), t = ctx.currentTime + 0.1;
-      G.auto((p) => { p.setValueAtTime(0, t); p.linearRampToValueAtTime(0.5, t + 2.5); });
+      G.auto((p) => { p.setValueAtTime(0, t); p.linearRampToValueAtTime(0.35, t + 2.5); }); // about the old theme's loudness
       let n = 0, bar = 0, next = t;
       G.go(ahead, (horizon) => {
         while (next < horizon) { menuBar(B, next, n, bar); next += MBAR; if (++bar === MBARS) { bar = 0; n++; } }

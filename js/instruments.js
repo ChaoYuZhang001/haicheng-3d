@@ -453,7 +453,7 @@ function makeIR(ctx, sec, decay, bright) {
   }
   IRS.set(k, b); return b;
 }
-function softClip() { const n = 4096, c = new Float32Array(n); for (let i = 0; i < n; i++) { const x = (i / (n - 1)) * 2 - 1, a = Math.abs(x); c[i] = Math.sign(x) * (a < 0.85 ? a : 0.85 + 0.13 * Math.tanh((a - 0.85) / 0.13)); } return c; }
+function softClip() { const n = 4096, c = new Float32Array(n); for (let i = 0; i < n; i++) { const x = (i / (n - 1)) * 2 - 1, a = Math.abs(x); c[i] = Math.sign(x) * (a < 0.8 ? a : 0.8 + 0.15 * Math.tanh((a - 0.8) / 0.15)); } return c; }
 
 const isOffline = (ctx) => typeof ctx.startRendering === 'function';
 export function createMixer(ctx, out, o = {}) {
