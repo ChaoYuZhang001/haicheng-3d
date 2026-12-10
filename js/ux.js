@@ -417,7 +417,7 @@ const STEPS = [
     begin: () => { tut.acc = 0; }, tick: (P, dt) => { if (P.speed > 6) tut.acc += dt; }, done: () => tut.acc > 0.6 },
   { t: '跳跃', h: { kb: () => `按 ${K('Space')} 跳起来`, pad: () => '按 <b>A</b> 跳起来', touch: () => '点 <b>跳/刹</b> 按钮' },
     done: (P) => P.vy > 2 },
-  { t: '上车', h: { kb: () => `走到旁边的车门边按 ${K('KeyF')} 上车`, pad: () => '走到旁边的车门边按 <b>Y</b> 上车', touch: () => '走到车边点 <b>上车</b> 按钮' },
+  { t: '上车', h: { kb: () => `走到路边的车旁按 ${K('KeyF')} 上车`, pad: () => '走到路边的车旁按 <b>Y</b> 上车', touch: () => '走到车边点 <b>上车</b> 按钮' },
     begin: (P) => placeCar(P), done: (P) => !!P.vehicle },
   { t: '驾驶', h: { kb: () => `${K('KeyW')} 油门 · ${K('KeyS')} 刹车/倒车 · ${K('KeyA')}${K('KeyD')} 转向 · ${K('Space')} 手刹，开出一段路`, pad: () => '<b>RT</b> 油门 · <b>LT</b> 刹车 · <b>左摇杆</b> 转向 · <b>A</b> 手刹，开出一段路', touch: () => '摇杆 <b>上</b> 油门 · <b>下</b> 刹车 · <b>左右</b> 转向，开出一段路' },
     begin: () => { tut.acc = 0; }, tick: (P, dt) => { if (P.vehicle) tut.acc += P.vehicle.speed * dt; }, done: () => tut.acc > 60 },
@@ -429,7 +429,7 @@ const STEPS = [
     done: () => !!G.mission },
 ];
 function placeCar(P) {
-  if (G.vehicles.some((v) => !v.dead && !v.locked && enterDist(v, P.pos) < 14)) return;
+  if (G.vehicles.some((v) => v.kind === 'car' && !v.dead && !v.locked && !v.driver && enterDist(v, P.pos) < 18)) return;
   // nearest north-south road beside the player, on a free spot
   let best = null;
   for (const x of XR) for (const off of [-6, 6]) {
@@ -512,5 +512,5 @@ export const plugin = {
     if (code === 'Tab' && tut.on) { endTutorial(true); return true; }
     return false;
   },
-  _tut: tut, // for tests
+  _tut: tut, _steps: STEPS, // for tests
 };
