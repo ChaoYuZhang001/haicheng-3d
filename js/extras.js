@@ -125,27 +125,33 @@ export function updateWeather(dt, focus) {
   G.scene.fog.density *= 1 + wet * 1.4;
 }
 
-// ------------------------------------------------------------ intro flyover
+// ------------------------------------------------------------ intro flyover (synced to the score)
+// Each shot = 2 bars of music (6 s). Cuts land on the downbeats at 6 s and 12 s; the title lands on the final hit at 18 s.
 const SHOTS = [
-  { from: [-60, 18, -330], to: [-60, 22, -120], look: [260, 140, -230], t: 6, text: '黄浦江 · 陆家嘴' },
-  { from: [-40, 60, 200], to: [-200, 45, 160], look: [-160, 0, 280], t: 5, text: '老城厢 · 豫园' },
-  { from: [-200, 8, -160], to: [-380, 10, -100], look: [-500, 4, -110], t: 5, text: '南京路步行街' },
+  { from: [-60, 18, -330], to: [-60, 22, -120], look: [260, 140, -230], text: '黄浦江 · 陆家嘴' },
+  { from: [-40, 60, 200], to: [-200, 45, 160], look: [-160, 0, 280], text: '老城厢 · 豫园' },
+  { from: [-200, 8, -160], to: [-380, 10, -100], look: [-500, 4, -110], text: '南京路步行街' },
 ];
-export function playIntro(onDone) {
-  let i = 0, t = 0;
-  const cam = G.camera, el = document.getElementById('cine');
-  el.style.display = 'flex';
-  const show = () => { el.querySelector('span').textContent = SHOTS[i].text; el.querySelector('span').style.opacity = 1; };
-  show();
-  const skip = () => { i = SHOTS.length; };
-  addEventListener('keydown', skip, { once: true }); addEventListener('mousedown', skip, { once: true });
+const SHOT = 6, TITLE_AT = 18, TITLE_HOLD = 2.6;
+export function playIntro(onDone, music) {
+  const cam = G.camera, el = document.getElementById('cine'), cap = el.querySelector('span'), title = document.getElementById('cineTitle');
+  el.style.display = 'flex'; title.style.opacity = 0; title.style.transform = 'scale(1.12)';
+  let wall = 0, shown = -1, done = false, ending = false;
+  const clock = () => (music ? Math.max(0, music.now()) : wall);
+  const finish = () => { if (done) return; done = true; el.style.display = 'none'; title.style.opacity = 0; G.cine = null; removeEventListener('keydown', skip); removeEventListener('mousedown', skip); onDone(); };
+  const skip = () => { if (ending) return; ending = true; music?.skip(); showTitle(); setTimeout(finish, 1600); };
+  const showTitle = () => { cap.style.opacity = 0; title.style.opacity = 1; title.style.transform = 'scale(1)'; };
+  addEventListener('keydown', skip); addEventListener('mousedown', skip);
   G.cine = (dt) => {
-    if (i >= SHOTS.length) { el.style.display = 'none'; G.cine = null; removeEventListener('keydown', skip); removeEventListener('mousedown', skip); onDone(); return; }
-    const s = SHOTS[i]; t += dt;
-    const k = smooth(Math.min(1, t / s.t));
+    wall += dt;
+    const t = clock();
+    if (ending) return;
+    if (t >= TITLE_AT + TITLE_HOLD) return finish();
+    if (t >= TITLE_AT) { showTitle(); return; }
+    const i = Math.min(SHOTS.length - 1, Math.floor(t / SHOT)), s = SHOTS[i], k = smooth(Math.min(1, (t - i * SHOT) / SHOT));
+    if (i !== shown) { shown = i; cap.textContent = s.text; cap.style.opacity = 1; }
+    if (t - i * SHOT > SHOT - 0.9) cap.style.opacity = 0;
     cam.position.set(...s.from.map((v, j) => v + (s.to[j] - v) * k));
     cam.lookAt(...s.look); cam.fov = 55; cam.updateProjectionMatrix();
-    if (t > s.t - 0.8) el.querySelector('span').style.opacity = 0;
-    if (t >= s.t) { i++; t = 0; if (i < SHOTS.length) show(); }
   };
 }

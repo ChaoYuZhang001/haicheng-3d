@@ -26,11 +26,16 @@ button.sec { background: rgba(255,255,255,0.1); box-shadow: none; border: 1px so
 .keys { color: #aaa; font-size: 12.5px; line-height: 1.9; }
 .keys b { color: #fff; background: rgba(255,255,255,0.1); padding: 1px 6px; border-radius: 4px; }
 .note { color: #777; font-size: 11.5px; }
+.link { color: #ffb02e; cursor: pointer; font-size: 14px; text-decoration: underline; text-underline-offset: 4px; }
+.link:hover { color: #ffd23b; }
 #continueInfo { color: #ffd23b; font-size: 13px; min-height: 16px; }
 
 #cine { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: flex-end; padding-bottom: 12vh; pointer-events: none; z-index: 20; border-top: 10vh solid #000; border-bottom: 10vh solid #000; }
 #cine span { font-size: 44px; font-weight: 900; letter-spacing: 10px; text-shadow: 0 4px 20px #000; transition: opacity 0.8s; }
 #cine small { color: #aaa; margin-top: 10px; }
+#cineTitle { position: absolute; top: 50%; left: 0; right: 0; margin-top: -60px; text-align: center; font-size: 96px; font-weight: 900; letter-spacing: 14px; opacity: 0; transform: scale(1.12); transition: opacity 0.25s, transform 2.4s cubic-bezier(.2,.7,.2,1); text-shadow: 0 6px 40px rgba(255,60,120,0.7), 0 3px 8px #000; }
+#cineTitle .r { color: #ff3b7f; font-size: inherit; letter-spacing: inherit; opacity: 1; transition: none; }
+#cineTitle small { display: block; font-size: 16px; letter-spacing: 10px; color: #ffb02e; margin-top: 4px; }
 #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; text-shadow: 0 2px 4px rgba(0,0,0,0.85); }
 #topright { position: absolute; top: 18px; right: 24px; text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
 #clock { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }

@@ -1,5 +1,6 @@
 // Fully synthesized audio (WebAudio): engine, gunshots, explosions, siren, horn, radio
 import { G } from './state.js';
+import { createScore } from './score.js';
 
 let ctx, master, engOsc, engOsc2, engGain, engFilter, sirenOsc, sirenGain, noiseBuf, radio, ambient;
 export function initAudio() {
@@ -39,6 +40,17 @@ function tone(freq, dur, vol, type = 'sine', slide = 0) {
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
   o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.05);
 }
+
+// cinematic intro score; ducks the city ambience and radio while it plays
+let score;
+export function playScore() {
+  if (!ctx) return null;
+  if (!score) score = createScore(ctx, master);
+  const t0 = ctx.currentTime + 0.15, h = score.play(t0);
+  G.scoreUntil = t0 + 22;
+  return h;
+}
+export function audioTime() { return ctx ? ctx.currentTime : 0; }
 
 export function sfx(name, vol = 1, pos = null) {
   if (!ctx) return;
@@ -92,7 +104,8 @@ export function updateAudio(dt) {
   const sv = near < 160 ? 0.07 * (1 - near / 160) : 0;
   sirenGain.gain.setTargetAtTime(sv, t, 0.2);
   sirenOsc.frequency.setTargetAtTime(Math.sin(G.time * 2.2) > 0 ? 960 : 720, t, 0.08);
-  ambient.gain.setTargetAtTime(0.03 + (1 - G.night) * 0.03, t, 1);
+  const duck = G.scoreUntil && t < G.scoreUntil ? 0.15 : 1;
+  ambient.gain.setTargetAtTime((0.03 + (1 - G.night) * 0.03) * duck, t, duck < 1 ? 0.2 : 1.5);
   if (radio) radio.update(t, !!v);
 }
 

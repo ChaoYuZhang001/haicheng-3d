@@ -12,7 +12,7 @@ import { Player } from './player.js';
 import { updatePopulation, spawnTraffic, spawnParked } from './spawn.js';
 import { initMissions, updateMissions, onPlayerDied, GIVERS, MISSION_TITLES, refreshGivers } from './missions.js';
 import { initHud, updateHud } from './hud.js';
-import { initAudio, updateAudio, nextStation, sfx } from './audio.js';
+import { initAudio, updateAudio, nextStation, sfx, playScore } from './audio.js';
 import { headMat, tailMat } from './vehicles.js';
 import { initSignals, updateSignals, initBeams, updateBeams, initWeather, updateWeather, playIntro } from './extras.js';
 
@@ -125,7 +125,7 @@ function togglePause(force) {
   $('pause').style.display = G.paused ? 'flex' : 'none';
   if (!G.paused) { canvasLock(); } else { document.exitPointerLock?.(); G.keys = {}; G.mouse.down = G.mouse.right = false; }
 }
-function startGame(fresh) {
+function startGame(fresh, intro = fresh) {
   initAudio();
   if (fresh) {
     localStorage.removeItem('haicheng-save');
@@ -138,11 +138,12 @@ function startGame(fresh) {
   $('menu').style.display = 'none';
   G.started = true; G.paused = false; canvasLock();
   const go = () => { $('hud').style.display = 'block'; G.banner(fresh || G.progress === 0 ? '海城风云' : '欢迎回来', `${G.heroName} · 走进黄色光圈开始任务`, '#ffd23b'); };
-  if (fresh) { $('hud').style.display = 'none'; playIntro(go); } else go();
+  if (intro) { $('hud').style.display = 'none'; playIntro(go, playScore()); } else go();
   G.save();
 }
 $('btnNew').onclick = () => startGame(true);
 $('btnContinue').onclick = () => startGame(false);
+$('btnIntro').onclick = () => startGame(false, true);
 $('btnResume').onclick = () => togglePause(false);
 $('quality').onchange = () => { G.settings.quality = +$('quality').value; G.save(); };
 $('sens').oninput = () => { G.settings.sens = +$('sens').value; };
