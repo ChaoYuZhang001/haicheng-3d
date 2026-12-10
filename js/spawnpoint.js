@@ -1,0 +1,65 @@
+// Spawn points: given an anchor (a mission giver, a hospital), find a free spot on the pavement near it
+// and a facing that looks down the open street (and at the anchor's marker when one is wanted).
+// Runs only when the player is placed (new game, continue, death, end of the intro): never per frame.
+import * as THREE from 'three';
+import { collideCircle, raycastWorld, onRoad, groundY, RIVER } from './world.js';
+
+const RINGS = [5, 6.5, 8, 10, 12.5, 15, 19, 24, 30], ANG = 16, DIRS = 24, VIEW = 60;
+const _p = new THREE.Vector3(), _o = new THREE.Vector3(), _d = new THREE.Vector3();
+const angDiff = (a, b) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
+const ray = (x, z, yaw, max) => { _o.set(x, groundY(x, z) + 1.5, z); _d.set(Math.sin(yaw), 0, Math.cos(yaw)); return raycastWorld(_o, _d, max); };
+
+function free(x, z) {
+  if (Math.abs(x) < RIVER + 3) return false; // the Huangpu and its edge
+  const y = groundY(x, z); if (y < -0.5) return false;
+  _p.set(x, 0, z); collideCircle(_p, 0.7, y);
+  return Math.hypot(_p.x - x, _p.z - z) < 1e-3;
+}
+
+// best facing from (x,z): most open view, a bonus when the target (tx,tz) is in the middle of the screen,
+// and room behind for the chase camera (5.2 m back)
+function facing(x, z, tx, tz) {
+  const ta = tx == null ? null : Math.atan2(tx - x, tz - z);
+  let best = -1e9, yaw = 0, open = 0;
+  for (let i = 0; i < DIRS; i++) {
+    const a = (i / DIRS) * Math.PI * 2, f = ray(x, z, a, VIEW), b = ray(x, z, a + Math.PI, 6);
+    let s = Math.min(f, 40) + Math.min(b, 5) * 2;
+    if (ta != null) s += Math.max(0, 1 - Math.abs(angDiff(a, ta)) / 0.6) * 30; // marker within ~35 degrees of centre
+    if (s > best) { best = s; yaw = a; open = f; }
+  }
+  return { yaw, open, score: best };
+}
+
+// anchor (ax,az); opts.look: keep the anchor in view (mission marker); opts.min: stay at least this far (the giver's 2.5 m trigger);
+// opts.toward {x,z}: without look, prefer facing that way (e.g. the next mission after a hospital respawn)
+export function findSpawn(ax, az, opts = {}) {
+  const look = opts.look !== false, min = opts.min ?? 4;
+  const cands = [];
+  for (const r of RINGS) {
+    if (r < min) continue;
+    for (let k = 0; k < ANG; k++) {
+      const a = ((k + (r % 2) * 0.5) / ANG) * Math.PI * 2, x = ax + Math.sin(a) * r, z = az + Math.cos(a) * r;
+      if (!free(x, z)) continue;
+      const road = onRoad(x, z);
+      if (look && ray(x, z, Math.atan2(ax - x, az - z), r) < r - 1.5) continue; // the marker must be visible from here
+      cands.push({ x, z, r, road, pre: r + (road ? 30 : 0) });
+    }
+  }
+  if (!cands.length) return { x: ax, z: az, yaw: 0, open: 0, found: false };
+  cands.sort((a, b) => a.pre - b.pre);
+  let best = null;
+  for (const c of cands.slice(0, 14)) { // the nearest pavement spots; score their best view
+    const t = look ? { x: ax, z: az } : opts.toward, f = facing(c.x, c.z, t?.x, t?.z);
+    const s = f.score - c.r * 0.8 - (c.road ? 40 : 0);
+    if (!best || s > best.s) best = { x: c.x, z: c.z, yaw: f.yaw, open: f.open, road: c.road, s };
+  }
+  return { x: best.x, z: best.z, yaw: best.yaw, open: +best.open.toFixed(1), road: best.road, found: true };
+}
+
+// place the player there, camera and body both facing the view
+export function spawnPlayer(P, ax, az, opts) {
+  const s = findSpawn(ax, az, opts);
+  P.pos.set(s.x, groundY(s.x, s.z), s.z); P.vel.set(0, 0, 0); P.vy = 0;
+  P.yaw = P.heading = s.yaw; P.pitch = 0.15; P.firstFrame = true;
+  return s;
+}

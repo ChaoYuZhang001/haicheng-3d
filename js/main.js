@@ -24,6 +24,7 @@ import { initGarage, updateGarage, garageKey, resetGarage } from './garage.js';
 import { initAudio, updateAudio, nextStation, sfx, playScore, startMenuMusic, stopMenuMusic, menuMusicPlaying } from './audio.js';
 import { headMat, tailMat } from './vehicles.js';
 import { initSignals, updateSignals, initBeams, updateBeams, initWeather, updateWeather, playIntro } from './extras.js';
+import { spawnPlayer } from './spawnpoint.js';
 
 const $ = (id) => document.getElementById(id);
 let clockHands = [];
@@ -90,7 +91,7 @@ async function boot() {
   }
   // put the player near the current mission giver
   const gv = GIVERS[Math.min(G.progress, GIVERS.length - 1)];
-  G.player.pos.set(gv.x + 4, 0, gv.z + 4); G.player.pos.y = groundY(gv.x + 4, gv.z + 4);
+  spawnPlayer(G.player, gv.x, gv.z); // on the pavement, facing the open street and the mission marker
 
   initMissions(); initHud(); initSide();
   G.sideSave = saved?.side ?? null;
@@ -224,14 +225,14 @@ function startGame(fresh, intro = fresh) {
   if (fresh) {
     localStorage.removeItem('haicheng-save');
     G.progress = 0; G.money = 500; G.player.inv = ['fist']; G.player.ammo = {}; G.player.setWeapon('fist');
-    const gv = GIVERS[0]; G.player.pos.set(gv.x + 4, groundY(gv.x + 4, gv.z + 4), gv.z + 4); if (G.settings.timeMode === 'fast') G.clock = 17.2;
+    const gv = GIVERS[0]; spawnPlayer(G.player, gv.x, gv.z); if (G.settings.timeMode === 'fast') G.clock = 17.2;
     refreshGivers(); resetGarage(); resetSide();
   }
   G.heroName = $('heroName').value.trim() || '陈龙';
   G.settings.quality = +$('quality').value;
   $('menu').style.display = 'none';
   G.started = true; G.paused = false; canvasLock();
-  const go = () => { $('hud').style.display = 'block'; G.banner(fresh || G.progress === 0 ? '海城风云' : '欢迎回来', `${G.heroName} · 走进黄色光圈开始任务`, '#ffd23b'); };
+  const go = () => { if (intro && !G.player.vehicle) { const gv = GIVERS[Math.min(G.progress, GIVERS.length - 1)]; spawnPlayer(G.player, gv.x, gv.z); } $('hud').style.display = 'block'; G.banner(fresh || G.progress === 0 ? '海城风云' : '欢迎回来', `${G.heroName} · 走进黄色光圈开始任务`, '#ffd23b'); };
   if (intro) { $('hud').style.display = 'none'; let music = null; try { music = playScore(); } catch (err) { /* no sound */ } playIntro(go, music); } else go();
   G.save();
 }
@@ -358,7 +359,8 @@ G.onPlayerDeath = () => {
       G.money -= fee;
       const P = G.player; P.dead = false; P.health = 100; P.armor = 0; P.h.body.rotation.x = 0; P.h.body.position.y = 0.95;
       const near = [[-545, -60], [545, 120], [-210, 330], [105, -330]].reduce((m, h) => (Math.hypot(h[0] - P.pos.x, h[1] - P.pos.z) < Math.hypot(m[0] - P.pos.x, m[1] - P.pos.z) ? h : m));
-      P.pos.set(near[0], groundY(near[0], near[1]), near[1]); P.vel.set(0, 0, 0);
+      const gv = GIVERS[Math.min(G.progress, GIVERS.length - 1)];
+      spawnPlayer(P, near[0], near[1], { look: false, min: 0, toward: gv }); // kerbside by the hospital, facing toward the next mission
       G.setWanted(0); $('wasted').style.opacity = 0;
       G.toast(`医院治疗费 -¥${fee}`);
     }, 3500);
