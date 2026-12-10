@@ -12,6 +12,7 @@ export const G = {
 
 let seed = 20261210;
 export function srand(s) { seed = s >>> 0; }
+export const seedNow = () => seed; // lets world.js run optional generator code without shifting the city's random sequence
 export function rand() {
   seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
   let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);

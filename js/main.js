@@ -55,13 +55,14 @@ async function boot() {
   Object.assign(G, { renderer, scene, camera });
 
   status('正在生成城市街区…'); await tick();
+  await loadPlugins(); callPlugins('preCity', scene); // modules may register block overrides before the generator runs
   buildCity(scene);
   status('正在建造地标建筑…'); await tick();
   clockHands = buildLandmarks(scene).hands;
   finalizeCity(scene); makeSigns(scene);
   if (!/nostreet/.test(location.search)) G.streetStats = buildStreet(scene, instances);
   buildFleet(scene); buildStory(scene); // before initEnv, which collects the glowing materials
-  await loadPlugins(); callPlugins('build', scene);
+  callPlugins('build', scene);
   status('正在布置天空与黄浦江…'); await tick();
   initEnv(scene, renderer, q); initFx(scene);
   initSignals(scene); initBeams(scene); initWeather(scene);

@@ -1,6 +1,7 @@
 // Feature modules plug into the game here instead of editing main.js. Each module listed in PLUGINS
 // exports `plugin = { name, build?(scene), init?(), update?(dt), key?(code, e) -> handled, wheel?(e) -> handled,
 //                     save?() -> data, load?(data), menu?() }` (all optional):
+//   preCity(scene) before the city generator runs (register world.js BLOCK_OVERRIDE entries here)
 //   build(scene)  while the city is generated, before initEnv collects the glowing materials (no rand() calls here)
 //   init()        once the player and the population exist
 //   update(dt)    every simulation frame, after missions

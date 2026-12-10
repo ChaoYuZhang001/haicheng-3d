@@ -1,6 +1,6 @@
 // City layout, colliders, ground height, roads and generic buildings
 import * as THREE from 'three';
-import { G, rand, rr, rpick, srand } from './state.js';
+import { G, rand, rr, rpick, srand, seedNow } from './state.js';
 import * as T from './textures.js';
 
 export const ROAD_HALF = 11, WALK = 5, CURB = 0.15;
@@ -81,12 +81,14 @@ function cellsFor(c, fn) {
 }
 export function addBox(minX, maxX, minZ, maxZ, h = 200, y0 = -10) {
   const c = { type: 0, minX, maxX, minZ, maxZ, y0, h };
+  if (DRY) return c;
   colliders.push(c);
   cellsFor(c, (k) => { if (!grid.has(k)) grid.set(k, []); grid.get(k).push(c); });
   return c;
 }
 export function addCircle(x, z, r, h = 200) {
   const c = { type: 1, x, z, r, minX: x - r, maxX: x + r, minZ: z - r, maxZ: z + r, y0: -10, h };
+  if (DRY) return c;
   colliders.push(c);
   cellsFor(c, (k) => { if (!grid.has(k)) grid.set(k, []); grid.get(k).push(c); });
   return c;
@@ -308,7 +310,7 @@ function grassTex() {
 
 // ---------------------------------------------------------------- build city
 const B = {}; // material key -> Builder
-export const bld = (k) => (B[k] || (B[k] = new Builder()));
+export const bld = (k) => DRY || B[k] || (B[k] = new Builder());
 export const instances = { tree: [], lamp: [], light: [], bench: [] };
 export const signs = [];
 export const parks = [];
@@ -335,7 +337,7 @@ function roofStuff(cx, cz, w, d, y) {
   if (rand() < 0.15) bld('roof').walls(cx, cz, w, d, y, 1.1, [16, 14]); // parapet
 }
 // tower with podium & setbacks
-function tower(cx, cz, w, d, h, style) {
+export function tower(cx, cz, w, d, h, style) {
   const podH = rr(8, 16);
   building(rpick(['office', 'stone', 'glass2']), cx, cz, w, d, podH);
   let tw = w * rr(0.55, 0.75), td = d * rr(0.55, 0.75), y = CURB + podH, rem = h - podH;
@@ -353,7 +355,7 @@ function tower(cx, cz, w, d, h, style) {
   addBox(cx - w / 2, cx + w / 2, cz - d / 2, cz + d / 2, h);
 }
 
-function parcels(b, nx, nz, gap, fn) {
+export function parcels(b, nx, nz, gap, fn) {
   const pw = (b.w - gap * (nx + 1)) / nx, pd = (b.d - gap * (nz + 1)) / nz;
   for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
     fn(b.x0 + gap + pw / 2 + i * (pw + gap), b.z0 + gap + pd / 2 + j * (pd + gap), pw, pd, i, j);
@@ -362,7 +364,22 @@ function parcels(b, nx, nz, gap, fn) {
 
 export const RESERVED = new Set(['155,-165', '265,-165', '265,-275', '375,-165', '-485,-55', '155,385', '-155,275', '-265,-605', '-265,385']);
 export const ARENAS = ['-265,-605', '-265,385'];
+// feature modules can take over whole blocks: BLOCK_OVERRIDE.set('cx,cz', (b, lot) => {...}) in their preCity hook.
+// The callback builds with bld()/building()/addBox() like the generator does; the block's own content is skipped.
+// It may use building(), tower(), rr() etc.: the original block is dry-run for its random draws and the seed is restored afterwards, so every other block stays identical.
+export const BLOCK_OVERRIDE = new Map();
+// runs the generator for its random draws only: geometry goes to a throwaway builder, colliders and lists are rolled back
+let DRY = null;
+function dryRun(fn) {
+  const lists = [roofs, instances.tree, instances.lamp, instances.light, instances.bench, signs, parks, containers], lens = lists.map((l) => l.length);
+  DRY = new Builder(); try { fn(); } finally { DRY = null; lists.forEach((l, i) => { l.length = lens[i]; }); }
+}
 function fillBlock(b) {
+  const ov = BLOCK_OVERRIDE.get(`${Math.round(b.cx)},${Math.round(b.cz)}`);
+  if (ov) { dryRun(() => fillBlock0(b)); const s0 = seedNow(); try { ov(b, { x0: b.x0 + 5, x1: b.x1 - 5, z0: b.z0 + 5, z1: b.z1 - 5, w: b.w - 10, d: b.d - 10, cx: b.cx, cz: b.cz }); } finally { srand(s0); } return; } // the override may use building(), rr() etc.
+  fillBlock0(b);
+}
+function fillBlock0(b) {
   const inset = 5;
   const lot = { x0: b.x0 + inset, x1: b.x1 - inset, z0: b.z0 + inset, z1: b.z1 - inset };
   lot.w = lot.x1 - lot.x0; lot.d = lot.z1 - lot.z0; lot.cx = b.cx; lot.cz = b.cz;
