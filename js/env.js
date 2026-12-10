@@ -77,17 +77,19 @@ function props(scene) {
     list.forEach((it, i) => { fn(it, dummy); dummy.updateMatrix(); mesh.setMatrixAt(i, dummy.matrix); });
     mesh.instanceMatrix.needsUpdate = true; mesh.computeBoundingSphere(); scene.add(mesh); return mesh;
   };
-  // trees: trunk + two leafy blobs
-  const T = instances.tree;
+  // trees: trunk + two leafy blobs (street.js replaces these with species models and empties the list)
+  const T = instances.tree, col = new THREE.Color();
+  if (T.length) {
   const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.18, 0.28, 3.2, 6).translate(0, 1.6, 0), new THREE.MeshStandardMaterial({ color: 0x5a4632, roughness: 1 }), T.length);
   const leafGeo = new THREE.IcosahedronGeometry(1.9, 1);
   { const p = leafGeo.attributes.position; for (let i = 0; i < p.count; i++) { const f = 0.85 + Math.random() * 0.3; p.setXYZ(i, p.getX(i) * f, p.getY(i) * f * 0.85, p.getZ(i) * f); } leafGeo.computeVertexNormals(); leafGeo.translate(0, 4.4, 0); }
   const leaves = new THREE.InstancedMesh(leafGeo, new THREE.MeshStandardMaterial({ color: 0x4d7a3a, roughness: 0.9, flatShading: true }), T.length);
-  const col = new THREE.Color();
   place(trunk, T, ([x, z, s], d) => { d.position.set(x, groundY(x, z), z); d.scale.setScalar(s); d.rotation.set(0, x * 13.1, 0); });
   place(leaves, T, ([x, z, s], d, i) => { d.position.set(x, groundY(x, z), z); d.scale.set(s * 1.1, s, s * 1.1); d.rotation.set(0, z, 0); });
   T.forEach((_, i) => leaves.setColorAt(i, col.setHSL(0.24 + Math.random() * 0.07, 0.4, 0.26 + Math.random() * 0.1)));
   trunk.castShadow = leaves.castShadow = true; leaves.receiveShadow = true;
+
+  }
 
   // street lamps
   const L = instances.lamp;

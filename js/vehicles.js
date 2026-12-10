@@ -37,6 +37,15 @@ function profileGeo(pts, depth, bevel = 0.06) {
   g.translate(0, 0, -(depth - bevel * 2) / 2); g.rotateY(-Math.PI / 2); return g;
 }
 
+function mergeBoxes(list) {
+  const pos = [], nor = [], idx = []; let off = 0;
+  for (const g of list) { pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array); for (const i of g.index.array) idx.push(i + off); off += g.attributes.position.count; }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx); return g;
+}
+const plateMat = new THREE.MeshStandardMaterial({ color: 0x1f4fb4, roughness: 0.4, emissive: 0x0a1c40, emissiveIntensity: 0.3 });
+const chromeMat = new THREE.MeshStandardMaterial({ color: 0xd8dbe0, metalness: 1, roughness: 0.18 });
+const archMat = new THREE.MeshStandardMaterial({ color: 0x0b0b0c, roughness: 0.95, side: THREE.DoubleSide });
+
 function buildGeos(type) {
   if (geoCache[type]) return geoCache[type];
   const t = TYPES[type], L = t.L, W = t.W, H = t.H, r = t.r, l = L / 2;
@@ -65,6 +74,15 @@ function buildGeos(type) {
     hub: new THREE.CylinderGeometry(r * 0.58, r * 0.58, 0.28, 10).rotateZ(Math.PI / 2),
     head: new THREE.BoxGeometry(0.42, 0.13, 0.05), tail: new THREE.BoxGeometry(0.45, 0.13, 0.05),
     bumper: new THREE.BoxGeometry(W * 0.98, 0.18, 0.12),
+    // detail parts
+    rim: (() => { const gg = new THREE.CylinderGeometry(r * 0.62, r * 0.62, 0.05, 14).rotateZ(Math.PI / 2); return gg; })(),
+    spokes: (() => { const parts = []; for (let i = 0; i < 5; i++) { const b = new THREE.BoxGeometry(0.03, r * 1.05, 0.06); b.rotateX(i * Math.PI * 2 / 5); parts.push(b); } return mergeBoxes(parts); })(),
+    arch: new THREE.CircleGeometry(r * 1.22, 16, 0, Math.PI).rotateY(Math.PI / 2), // dark half-disc on the body side behind each wheel
+    mirror: new THREE.BoxGeometry(0.2, 0.12, 0.1).translate(0.1, 0, 0),
+    grille: new THREE.BoxGeometry(W * 0.5, type === 'bus' || type === 'van' ? 0.3 : 0.16, 0.04),
+    plate: new THREE.BoxGeometry(0.44, 0.13, 0.02),
+    handle: new THREE.BoxGeometry(0.03, 0.045, 0.2),
+    seam: new THREE.BoxGeometry(0.01, (belt - base) * 0.8, 0.012),
     belt, base,
   };
   return (geoCache[type] = g);
@@ -89,9 +107,27 @@ export function carModel(type, color) {
   const wz = type === 'bus' ? [L / 2 - 2, -L / 2 + 2.4] : [L / 2 - L * 0.18, -L / 2 + L * 0.18];
   for (const z of wz) for (const sx of [-1, 1]) {
     const w = new THREE.Group(); w.position.set(sx * (W / 2 - 0.1), t.r, z);
-    const tire = new THREE.Mesh(g.wheel, tireMat); tire.castShadow = true; w.add(tire, new THREE.Mesh(g.hub, hubMat));
+    const tire = new THREE.Mesh(g.wheel, tireMat); tire.castShadow = true; w.add(tire, new THREE.Mesh(g.hub, trimMat));
+    // rim face and spokes on the outer side, so the wheel visibly turns
+    const rim = new THREE.Mesh(g.rim, hubMat); rim.position.x = sx * 0.13; w.add(rim);
+    const sp = new THREE.Mesh(g.spokes, hubMat); sp.position.x = sx * 0.155; w.add(sp);
     root.add(w); wheels.push(w);
+    // dark wheel arch in the body above each wheel
+    const ar = new THREE.Mesh(g.arch, archMat); ar.position.set(sx * (W / 2 + 0.006), t.r - 0.02, z); body.add(ar);
   }
+  // side mirrors, door handles and a door seam (cars only)
+  if (type !== 'bus') {
+    const mz = type === 'van' ? L / 2 - 1.0 : L / 2 - L * (type === 'sports' ? 0.36 : 0.31);
+    for (const sx of [-1, 1]) {
+      const m = new THREE.Mesh(g.mirror, pm); m.position.set(sx * (W / 2 - 0.02), g.belt + 0.08, mz); m.scale.x = sx; body.add(m);
+      const hz = type === 'van' ? [0.2] : [mz - 0.55, mz - 1.55].filter((z) => z > -L / 2 + 0.8);
+      for (const z of hz) { const h = new THREE.Mesh(g.handle, chromeMat); h.position.set(sx * (W / 2 + 0.005), g.belt - 0.1, z); body.add(h); }
+      if (type !== 'van' && type !== 'sports') { const sm = new THREE.Mesh(g.seam, trimMat); sm.position.set(sx * (W / 2 + 0.003), (g.belt + g.base) / 2 + 0.02, mz - 1.05); body.add(sm); }
+    }
+  }
+  // grille and number plates
+  const gr = new THREE.Mesh(g.grille, trimMat); gr.position.set(0, lightY - (type === 'bus' || type === 'van' ? 0.2 : 0.02), L / 2 + 0.035); body.add(gr);
+  for (const sz of [1, -1]) { const pl = new THREE.Mesh(g.plate, plateMat); pl.position.set(0, g.base + 0.12, sz * (L / 2 + 0.09)); body.add(pl); }
   const extra = {};
   if (type === 'taxi') {
     const sign = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.2, 0.25), new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffcc33, emissiveIntensity: 0.6 }));

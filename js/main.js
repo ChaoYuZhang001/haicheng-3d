@@ -5,7 +5,8 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { G } from './state.js';
-import { buildCity, finalizeCity, groundY } from './world.js';
+import { buildCity, finalizeCity, groundY, instances } from './world.js';
+import { buildStreet, updateStreet, G_steam } from './street.js';
 import { buildLandmarks, makeSigns } from './landmarks.js';
 import { initEnv, updateEnv } from './env.js';
 import { initFx, updateFx, updatePickups, addPickup } from './fx.js';
@@ -45,6 +46,7 @@ async function boot() {
   status('正在建造地标建筑…'); await tick();
   buildLandmarks(scene);
   finalizeCity(scene); makeSigns(scene);
+  if (!/nostreet/.test(location.search)) G.streetStats = buildStreet(scene, instances);
   status('正在布置天空与黄浦江…'); await tick();
   initEnv(scene, renderer, q); initFx(scene);
   initSignals(scene); initBeams(scene); initWeather(scene);
@@ -292,11 +294,13 @@ function step(dt) {
     updatePopulation(h);
   }
   updatePickups(dt, P); updateMissions(dt); updateFx(dt);
+  // steam rising from street-stall pots near the player
+  if ((G.steamT = (G.steamT || 0) - dt) <= 0) { G.steamT = 0.25; const f = P.vehicle ? P.vehicle.pos : P.pos; for (const p of G_steam) if (Math.abs(p[0] - f.x) < 45 && Math.abs(p[2] - f.z) < 45) G.fx.emit({ x: p[0], y: p[1], z: p[2] }, { x: (Math.random() - 0.5) * 0.3, y: 0.7 + Math.random() * 0.4, z: (Math.random() - 0.5) * 0.3 }, [0.92, 0.92, 0.92], 0.22, 0.25, 2.2, { grow: 0.5, drag: 0.6 }); }
   if (G.cine) G.cine(dt);
   else if (G.debugCam) { G.camera.position.copy(G.debugCam.p); G.camera.lookAt(G.debugCam.t); G.camera.fov = G.debugCam.fov || 60; G.camera.updateProjectionMatrix(); }
   else P.updateCamera(dt);
   const focus = G.debugCam ? G.debugCam.t : P.vehicle ? P.vehicle.pos : P.pos;
-  updateEnv(dt, focus); updateWeather(dt, focus); updateSignals(dt); updateBeams();
+  updateEnv(dt, focus); updateWeather(dt, focus); updateSignals(dt); updateBeams(); updateStreet(dt, G.camera.position);
   headMat.emissiveIntensity = 0.3 + G.night * 3; tailMat.emissiveIntensity = 0.3 + G.night * 1.8;
   if (G.bloom) G.bloom.strength = 0.25 + G.night * 0.7;
   updateHud(dt); updateAudio(dt);
