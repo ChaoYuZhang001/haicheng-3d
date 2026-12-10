@@ -178,7 +178,7 @@ function buildProm(scene) {
   const o = new THREE.Object3D();
   const pm = new THREE.InstancedMesh(new THREE.BoxGeometry(0.36, 0.8, 0.36), sm('cream'), posts.length);
   posts.forEach((z, i) => { o.position.set(-72.75, 1.3, z); o.updateMatrix(); pm.setMatrixAt(i, o.matrix); });
-  pm.castShadow = true; scene.add(pm);
+  pm.castShadow = true; pm.userData.bund2 = 1; scene.add(pm);
   // old lamps: bronze post and a warm globe, clear of the cruise pier at z ~ -116
   const lampZ = [];
   for (let z = a + 8; z < b; z += 20) if (Math.abs(z + 116.5) > 9) lampZ.push(z);
@@ -188,7 +188,7 @@ function buildProm(scene) {
     o.position.set(-75.6, 1.6, z); o.updateMatrix(); lampM.setMatrixAt(i, o.matrix);
     o.position.set(-75.6, 3.35, z); o.updateMatrix(); globeM.setMatrixAt(i, o.matrix);
   });
-  lampM.castShadow = true; scene.add(lampM, globeM);
+  lampM.castShadow = true; lampM.userData.bund2 = globeM.userData.bund2 = 1; scene.add(lampM, globeM);
   // benches facing the river, between the lamps
   for (let z = a + 15; z < b; z += 20) if (Math.abs(z + 116.5) > 8) instances.bench.push([-78, z, Math.PI / 2]);
   // flagpoles
@@ -201,7 +201,7 @@ function buildProm(scene) {
     o.position.set(-77, 4.6, z); o.updateMatrix(); poleM.setMatrixAt(i, o.matrix);
     o.position.set(-77, 8.4, z); o.updateMatrix(); flagM.setMatrixAt(i, o.matrix);
   });
-  scene.add(poleM, flagM);
+  poleM.userData.bund2 = flagM.userData.bund2 = 1; scene.add(poleM, flagM);
 }
 
 function flush(scene) {
@@ -212,7 +212,7 @@ function flush(scene) {
     g.setAttribute('uv', new THREE.Float32BufferAttribute(o.uv, 2));
     g.setIndex(o.i); g.computeBoundingSphere();
     const m = k === 'glow' ? glowMat() : k[0] === 'f' ? mat(+k.slice(1)) : sm(k);
-    const mesh = new THREE.Mesh(g, m); mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false; scene.add(mesh);
+    const mesh = new THREE.Mesh(g, m); mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.userData.bund2 = 1; scene.add(mesh);
   }
 }
 
