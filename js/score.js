@@ -21,7 +21,10 @@ function makeNoise(ctx) {
 }
 
 export function createScore(ctx, out) {
-  const noise = makeNoise(ctx), ir = makeIR(ctx), sources = [];
+  const noise = makeNoise(ctx), ir = makeIR(ctx);
+  // every source joins the set of the cue being scheduled, and leaves it when it ends, so a cue can be stopped on its own
+  let sink = new Set();
+  const track = (n) => { const set = sink; set.add(n); n.onended = () => set.delete(n); return n; };
   // master chain: glue compressor -> safety limiter -> out
   const comp = ctx.createDynamicsCompressor();
   comp.threshold.value = -12; comp.knee.value = 10; comp.ratio.value = 2.5; comp.attack.value = 0.004; comp.release.value = 0.25;
@@ -44,11 +47,11 @@ export function createScore(ctx, out) {
   }
   function osc(type, freq, t, end, detune = 0) {
     const o = ctx.createOscillator(); o.type = type; o.frequency.value = freq; o.detune.value = detune;
-    o.start(t); o.stop(end); sources.push(o); return o;
+    o.start(t); o.stop(end); return track(o);
   }
   function noiseSrc(t, end) {
     const s = ctx.createBufferSource(); s.buffer = noise; s.loop = true;
-    s.start(t, Math.random() * 1.5); s.stop(end); sources.push(s); return s;
+    s.start(t, Math.random() * 1.5); s.stop(end); return track(s);
   }
   function filt(type, f, q = 0.7, gain = 0) { const n = ctx.createBiquadFilter(); n.type = type; n.frequency.value = f; n.Q.value = q; n.gain.value = gain; return n; }
   function env(g, t, a, peak, hold, r) {
@@ -246,9 +249,75 @@ export function createScore(ctx, out) {
     finale(b, T(6));
   }
 
+  function stopAll(set, when) {
+    for (const s of [...set]) { try { s.stop(when); } catch (e) { /* already stopped */ } }
+  }
+
+  // ---------------------------------------------------------------- main-menu theme
+  // A calm loop built from the intro's motifs: string pad, guzheng arpeggios, a heartbeat drum,
+  // and dizi / erhu phrases. 75 BPM, 8 bars = 25.6 s per pass; bars are scheduled ~3 s ahead so it loops seamlessly.
+  const MB = 0.8, MBAR = 4 * MB, MLOOP = 8 * MBAR;
+  const MCHORDS = [ // [bass, pad voicing, arpeggio tones]
+    [38, [57, 62, 65, 69], [62, 65, 69, 74]], // Dm
+    [34, [58, 62, 65, 70], [58, 62, 65, 70]], // Bb
+    [41, [57, 60, 65, 69], [60, 65, 69, 72]], // F
+    [36, [55, 60, 64, 67], [60, 64, 67, 72]], // C
+    [38, [57, 62, 65, 69], [62, 65, 69, 74]], // Dm
+    [34, [58, 62, 65, 70], [58, 62, 65, 70]], // Bb
+    [43, [55, 58, 62, 67], [55, 62, 67, 70]], // Gm
+    [33, [57, 61, 64, 69], [57, 61, 64, 69]], // A (leads back to Dm)
+  ];
+  const ARP = [[0, -1, 1, 2, -1, 3, 2, 1], [0, 2, -1, 1, 3, -1, 2, -1]];
+  // [midi, start beat, length in beats] over bars 0-3 (dizi) and bars 4-7 (erhu)
+  const DIZI = [[62, 0, 1], [65, 1, 1], [69, 2, 2], [67, 4, 2], [65, 6, 1], [62, 7, 1], [65, 8, 1], [69, 9, 1], [72, 10, 2], [74, 12, 3], [72, 15, 1]];
+  const ERHU = [[69, 16, 2], [72, 18, 1], [74, 19, 1], [77, 20, 2], [74, 22, 1], [72, 23, 1], [70, 24, 1.5], [69, 25.5, 0.5], [67, 26, 2], [73, 28, 1], [69, 29, 2.6]];
+  function sub(b, m, t, dur, vol) { // soft bass: sine plus a filtered octave so small speakers still carry it
+    const g = ctx.createGain(), f = filt('lowpass', 420, 0.7);
+    osc('sine', mtof(m), t, t + dur + 1.2).connect(g);
+    const o2 = osc('triangle', mtof(m + 12), t, t + dur + 1.2), g2 = ctx.createGain(); g2.gain.value = 0.35; o2.connect(g2); g2.connect(f); f.connect(g);
+    env(g, t, 0.25, vol, dur - 0.25, 1);
+    route(g, b, 0.25);
+  }
+  // one bar of pass n; scheduling bar by bar keeps few not-yet-started nodes in the graph
+  function menuBar(b, tb, n, bar) {
+    const [bass, pad, arp] = MCHORDS[bar];
+    const phrase = (notes, t0, kind, vol) => lead(b, notes.map(([m, s, d]) => [m, t0 + s * MB, d * MB]), vol, kind);
+    if (bar === 0) {
+      if (n === 0) { boom(b, tb, 0.3); gong(b, tb + 0.02, 0.14); } else gong(b, tb, 0.08);
+      shimmer(b, [81, 86], tb, MLOOP - 2, 0.035);
+      if (n > 0 && n % 3 !== 2) phrase(DIZI, tb, 'dizi', 0.1);
+    }
+    if (bar === 4) phrase(ERHU, tb - 16 * MB, 'erhu', 0.13); // ERHU beats count from the start of the pass
+    strings(b, pad, tb, MBAR, 0.12, { attack: 1.1, release: 1.6, cutoff: 1100, send: 0.8 });
+    sub(b, bass, tb, MBAR - 0.2, 0.16);
+    ARP[(bar + n) % 2].forEach((k, e) => { if (k >= 0) pluck(b, arp[k] + (e > 3 && bar % 4 === 3 ? 12 : 0), tb + e * MB / 2, 0.055 + (e === 0 ? 0.02 : 0)); });
+    if (n > 0 || bar >= 4) { taiko(b, tb, 0.2, 0.7); taiko(b, tb + 0.27, 0.11, 0.78); } // heartbeat
+    if (bar === 7) gliss(b, tb + 3 * MB, [69, 72, 74, 77, 79, 81], 0.06); // lead-in to the next pass
+  }
+
   return {
+    // looping menu theme: fades in, returns { stop(fade) }. `ahead` = seconds scheduled in advance (offline tests pass a large value)
+    menu(ahead = 3) {
+      const b = bus(), set = new Set(), g = b.out.gain, t = ctx.currentTime + 0.1;
+      g.setValueAtTime(0, t); g.linearRampToValueAtTime(0.55, t + 2.5);
+      let n = 0, bar = 0, next = t;
+      const pump = () => {
+        while (next < ctx.currentTime + ahead) { sink = set; menuBar(b, next, n, bar); next += MBAR; if (++bar === 8) { bar = 0; n++; } }
+      };
+      pump();
+      const timer = setInterval(pump, 500);
+      return {
+        stop(fade = 1) {
+          clearInterval(timer);
+          const now = ctx.currentTime;
+          g.cancelScheduledValues(now); g.setValueAtTime(g.value, now); g.linearRampToValueAtTime(0, now + fade);
+          stopAll(set, now + fade + 0.05);
+        },
+      };
+    },
     play(t0) {
-      const main = bus();
+      const main = bus(), set = new Set();
+      sink = set;
       // section dynamics: quiet opening, build through the drums, full ensemble, loudest on the finale hit
       const g = main.out.gain;
       g.setValueAtTime(0.32, t0);
@@ -264,9 +333,8 @@ export function createScore(ctx, out) {
           const now = ctx.currentTime;
           if (now > t0 + SCORE_LENGTH - 0.3) return; // finale already playing
           main.out.gain.cancelScheduledValues(now); main.out.gain.setValueAtTime(main.out.gain.value, now); main.out.gain.linearRampToValueAtTime(0, now + 0.35);
-          const old = sources.splice(0); // stop everything still queued once the fade is done
-          for (const s of old) { try { s.stop(now + 0.4); } catch (e) { /* already stopped */ } }
-          finale(bus(), now + 0.05, 0.7);
+          stopAll(set, now + 0.4); // stop everything still queued once the fade is done
+          sink = new Set(); finale(bus(), now + 0.05, 0.7);
         },
       };
     },

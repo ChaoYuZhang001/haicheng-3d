@@ -24,6 +24,8 @@ export function initAudio() {
   const af = ctx.createBiquadFilter(); af.type = 'lowpass'; af.frequency.value = 300;
   ambient = ctx.createGain(); ambient.gain.value = 0.05;
   amb.connect(af); af.connect(ambient); ambient.connect(master); amb.start();
+  // silence everything while the tab is hidden (the menu loop and the intro run on the audio clock, so they pause with it)
+  document.addEventListener('visibilitychange', () => { (document.hidden ? ctx.suspend() : ctx.resume())?.catch?.(() => {}); });
 }
 
 function noise(dur, freq, q, vol, type = 'lowpass', decay = 4) {
@@ -50,6 +52,19 @@ export function playScore() {
   G.scoreUntil = t0 + 22;
   return h;
 }
+// main-menu theme (loops until stopped); the city ambience stays low under it
+let menuTheme = null;
+export function startMenuMusic() {
+  if (!ctx || menuTheme) return;
+  if (!score) score = createScore(ctx, master);
+  ambient.gain.setTargetAtTime(0.008, ctx.currentTime, 0.3);
+  menuTheme = score.menu();
+}
+export function stopMenuMusic(fade = 1) {
+  if (!menuTheme) return;
+  menuTheme.stop(fade); menuTheme = null;
+}
+export function menuMusicPlaying() { return !!menuTheme; }
 export function audioTime() { return ctx ? ctx.currentTime : 0; }
 
 export function sfx(name, vol = 1, pos = null) {

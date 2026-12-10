@@ -13,7 +13,7 @@ import { Player } from './player.js';
 import { updatePopulation, spawnTraffic, spawnParked } from './spawn.js';
 import { initMissions, updateMissions, onPlayerDied, GIVERS, MISSION_TITLES, refreshGivers } from './missions.js';
 import { initHud, updateHud } from './hud.js';
-import { initAudio, updateAudio, nextStation, sfx, playScore } from './audio.js';
+import { initAudio, updateAudio, nextStation, sfx, playScore, startMenuMusic, stopMenuMusic, menuMusicPlaying } from './audio.js';
 import { headMat, tailMat } from './vehicles.js';
 import { initSignals, updateSignals, initBeams, updateBeams, initWeather, updateWeather, playIntro } from './extras.js';
 
@@ -90,6 +90,7 @@ async function boot() {
   G.player.updateCamera(0.016); updateEnv(0, G.player.pos);
   renderer.compile(scene, camera);
   status('准备就绪'); await tick();
+  if (musicOn) await pressToContinue();
   $('loading').style.display = 'none';
   $('menu').style.display = 'flex';
   $('continueInfo').textContent = G.progress > 0 ? `进度：${MISSION_TITLES[G.progress] ? '下一个任务：' + MISSION_TITLES[G.progress] : '主线已通关'} · ¥${G.money}` : '';
@@ -102,6 +103,7 @@ async function boot() {
   $('btnIntro').style.display = hasSave ? '' : 'none';
   $('btnNew').textContent = hasSave ? '新游戏' : '开始游戏';
   $('btnNew').classList.toggle('sec', hasSave);
+  setupMenuMusic();
   loop();
 }
 
@@ -139,8 +141,41 @@ function togglePause(force) {
   $('pause').style.display = G.paused ? 'flex' : 'none';
   if (!G.paused) { canvasLock(); } else { document.exitPointerLock?.(); G.keys = {}; G.mouse.down = G.mouse.right = false; }
 }
+// ------------------------------------------------------------ main-menu music
+// Browsers block sound until the player clicks or presses a key, so a "press any key" title screen opens the menu with its theme playing.
+// It listens for 'click' (not pointerdown) so the press can't land on a menu button that appears under the cursor or finger.
+// With music switched off the title screen is skipped.
+let musicOn = localStorage.getItem('haicheng-music') !== 'off';
+const musicLabel = () => { $('btnMusic').textContent = musicOn ? '♪ 音乐：开' : '♪ 音乐：关'; };
+function pressToContinue() {
+  return new Promise((done) => {
+    $('loading').classList.add('ready'); status(isMobile ? '轻触屏幕继续' : '按任意键继续');
+    const go = () => {
+      removeEventListener('click', go); removeEventListener('keydown', go);
+      $('loading').classList.remove('ready');
+      initAudio(); startMenuMusic(); done();
+    };
+    addEventListener('click', go); addEventListener('keydown', go);
+  });
+}
+function setupMenuMusic() {
+  musicLabel();
+  // mouse presses count as a gesture on pointerdown, touches only on pointerup; a later gesture resumes a context the browser held back
+  const kick = (e) => {
+    if (G.started || !musicOn || e.target.closest?.('#btnNew, #btnContinue, #btnIntro, #btnMusic')) return; // those buttons handle sound themselves
+    initAudio(); startMenuMusic();
+  };
+  for (const ev of ['pointerdown', 'pointerup', 'keydown']) addEventListener(ev, kick);
+  $('btnMusic').onclick = () => {
+    if (musicOn && !menuMusicPlaying()) { initAudio(); startMenuMusic(); return; } // shown as on but not started yet: start it
+    musicOn = !musicOn; localStorage.setItem('haicheng-music', musicOn ? 'on' : 'off'); musicLabel();
+    if (musicOn) { initAudio(); startMenuMusic(); } else stopMenuMusic(0.6);
+  };
+}
+
 function startGame(fresh, intro = fresh) {
   initAudio();
+  stopMenuMusic(intro ? 0.6 : 2);
   if (fresh) {
     localStorage.removeItem('haicheng-save');
     G.progress = 0; G.money = 500; G.player.inv = ['fist']; G.player.ammo = {}; G.player.setWeapon('fist');
