@@ -37,13 +37,13 @@ const SHOOT_HERO = [-80.5, -300], SHOOT_GANG = [[-78, -322], [-82.5, -326], [-80
 
 const SHOTS = [
   { id: 'cold', bars: 2.5, black: true, clock: 21, sub: '三年前，他们说那是一场意外。', subAt: [1.0, 5.3] },
-  { id: 'river', bars: 3, clock: [18.05, 18.4], loc: ['黄浦江', '黄昏'], fadeIn: 1.1, cam: path([-25, 115, 230], [-5, 92, 60], [90, 70, -220], [100, 78, -240], 50, 46) },
+  { id: 'river', bars: 3, clock: [17.8, 18.1], loc: ['黄浦江', '黄昏'], fadeIn: 1.1, cam: path([-25, 115, 230], [-5, 92, 60], [90, 70, -220], [100, 78, -240], 50, 46) },
   { id: 'lujiazui', bars: 2, clock: 19.1, loc: ['陆家嘴', '金融城'], cam: path([30, 22, -70], [48, 55, -130], [200, 150, -190], [230, 210, -215], 55, 50) },
   { id: 'bund', bars: 2, clock: 21, loc: ['外滩', '万国建筑群'], scene: 'bund', cam: path([-35, 12, -120], [-35, 16, -250], [-140, 22, -170], [-140, 24, -235], 48) },
   { id: 'nanjing', bars: 2, clock: 20.6, loc: ['南京路步行街'], scene: 'crowd', cam: path([-205, 2.0, -106.4], [-222, 2.3, -106.8], [-320, 5, -112], [-330, 5, -112], 52) },
   { id: 'card', bars: 1.5, black: true, clock: 22, card: ['有些账', '迟早要算'] },
   { id: 'chaseA', bars: 1, clock: 22, scene: 'chase', sceneFrom: 'chaseA', trans: 'flash', shake: 0.05,
-    cam: (lt, k, s) => { const x = CH.x(s); P.set(x - 5 + lt * 1.2, 0.9, -212.5); L.set(x + 3, 0.8, CH.z(s)); return 44; } },
+    cam: (lt, k, s) => { const x = CH.x(s); P.set(x - 9 + lt * 1.5, 1.05, -211.8); L.set(x + 1.5, 0.75, CH.z(s)); return 46; } },
   { id: 'chaseB', bars: 1, clock: 22, scene: 'chase', sceneFrom: 'chaseA', trans: 'whip', shake: 0.04,
     cam: (lt, k, s) => { const x = CH.x(s); P.set(x + 17 - lt * 1.5, 1.3, -219.8); L.set(x - 8, 0.9, -219); return 36; } },
   { id: 'chaseC', bars: 1, clock: 22, scene: 'chase', sceneFrom: 'chaseA', trans: 'whip',
@@ -55,7 +55,7 @@ const SHOTS = [
   { id: 'shoot', bars: 1.5, clock: 23, scene: 'shoot', trans: 'flash', shake: 0.06, cuts: [1.2, 2.4],
     cam: (lt) => {
       if (lt < 1.2) { P.set(-79.1, 1.75, -296.6 + lt * 0.3); L.set(-80.5, 1.2, -326); return 42; }
-      if (lt < 2.4) { P.set(-76.6, 1.0, -317.5); L.set(-80.5, 1.25, -300); return 36; }
+      if (lt < 2.4) { P.set(-74.2, 1.35, -320.5); L.set(-81, 1.3, -327.5); return 40; }
       P.set(-73.6, 2.4, -305 - (lt - 2.4) * 2); L.set(-80.5, 1.0, -314); return 50;
     } },
   { id: 'hero', bars: 2, clock: 18.7, scene: 'hero', sub: '这一次，我不会再走了。', subAt: [1.2, 4.6],
@@ -216,7 +216,8 @@ const FX = {
 let ui = null;
 function buildUI() {
   const st = document.createElement('style');
-  st.textContent = `#trl{position:fixed;inset:0;z-index:36;pointer-events:none;display:none;font-family:inherit;color:#fff}
+  st.textContent = `body.trl #hud,body.trl #menu,body.trl #cine,body.trl #bars,body.trl #chapter,body.trl #fade,body.trl #stick,body.trl .touchpad,body.trl .mute{display:none!important}
+#trl{position:fixed;inset:0;z-index:36;pointer-events:none;display:none;font-family:inherit;color:#fff}
 #trl>div{position:absolute;left:0;right:0;text-align:center;opacity:0}
 #trl .sub{font-size:clamp(15px,1.7vw,26px);letter-spacing:.12em;text-shadow:0 2px 10px #000;color:#f1ece4}
 #trl .loc{left:6vw;right:auto;text-align:left;border-left:2px solid #ffb02e;padding-left:12px}
@@ -291,13 +292,12 @@ function stage() {
   staged = {
     timeMode: G.settings.timeMode, clock: G.clock, weather: { rain: W.rain, target: W.target, t: W.t }, w2: G.weatherNow?.().to, lock: G.weatherLock,
     cine: G.cine, cutscene: G.cutscene, paused: G.paused, debugCam: G.debugCam, camP: cam.position.clone(), camQ: cam.quaternion.clone(), fov: cam.fov,
-    hud: $('hud')?.style.display, menu: $('menu')?.style.display, hidden, bloom: G.bloom?.strength, wx: null,
+    hidden, bloom: G.bloom?.strength, wx: null,
   };
   G.settings.timeMode = 'fast'; // the env clock follows G.clock instead of the device clock
   G.cine = null; G.debugCam = null; G.cutscene = TRAILER_CUT; G.keys = {}; if (G.mouse) G.mouse.down = G.mouse.right = false;
   if (G.started) G.paused = true; // the world holds still; the trailer drives camera, sky and actors itself
-  if ($('hud')) $('hud').style.display = 'none';
-  if ($('menu')) $('menu').style.display = 'none';
+  document.body.classList.add('trl'); // hides the HUD, menu and intro overlays (they may be shown again by timers meanwhile)
   for (const o of A.all) G.scene.add(o);
   pass = new ShaderPass(FX); G.composer.addPass(pass);
   ui.root.style.display = 'block';
@@ -317,8 +317,7 @@ function unstage() {
   if (G.weatherLock !== undefined) G.weatherLock = s.lock;
   G.cine = s.cine; G.cutscene = s.cutscene; G.paused = s.paused; G.debugCam = s.debugCam;
   const cam = G.camera; cam.position.copy(s.camP); cam.quaternion.copy(s.camQ); cam.fov = s.fov; cam.updateProjectionMatrix();
-  if ($('hud')) $('hud').style.display = s.hud ?? '';
-  if ($('menu')) $('menu').style.display = s.menu ?? '';
+  document.body.classList.remove('trl');
   if (G.bloom && s.bloom != null) G.bloom.strength = s.bloom;
   if (G.player) {
     G.player.firstFrame = true;
