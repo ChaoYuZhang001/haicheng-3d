@@ -7,7 +7,7 @@ import { sideBlips } from './side.js';
 import { fleetBlips } from './fleet.js';
 import { garageBlips, garagePrompt } from './garage.js';
 import { enterDist } from './vehicles.js';
-const missionBlips = () => [...storyBlips(), ...sideBlips(), ...fleetBlips(), ...garageBlips()];
+const missionBlips = () => [...storyBlips(), ...sideBlips(), ...fleetBlips(), ...garageBlips(), ...(G.blipFns || []).flatMap((f) => f())]; // G.blipFns: feature modules add their own blip lists
 import { radioName } from './audio.js';
 import { suspicion, guards, alarm } from './stealth.js';
 
