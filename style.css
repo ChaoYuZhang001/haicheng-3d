@@ -15,7 +15,9 @@ kbd { background: rgba(255,255,255,0.15); border: 1px solid rgba(255,255,255,0.3
 .menu-card { max-width: 720px; padding: 40px 48px; background: rgba(12,12,20,0.75); border: 1px solid rgba(255,255,255,0.12); border-radius: 18px; text-align: center; display: flex; flex-direction: column; gap: 16px; box-shadow: 0 30px 80px rgba(0,0,0,0.6); }
 .menu-card.small { max-width: 560px; }
 .tag { color: #ffb02e; letter-spacing: 3px; font-size: 13px; }
-.story { color: #ddd; line-height: 1.8; font-size: 15px; }
+.story { color: #ddd; line-height: 1.8; font-size: 15px; text-wrap: balance; }
+.story span { display: inline-block; }
+.hint { color: #777; font-size: 12px; }
 .menu-card label { display: flex; align-items: center; justify-content: center; gap: 12px; color: #ccc; font-size: 14px; }
 .menu-card input, .menu-card select { background: rgba(255,255,255,0.08); color: #fff; border: 1px solid rgba(255,255,255,0.25); border-radius: 8px; padding: 6px 10px; font-size: 15px; font-family: inherit; }
 .menu-card select option { color: #000; }

@@ -3,6 +3,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { G } from './state.js';
 import { buildCity, finalizeCity, groundY } from './world.js';
 import { buildLandmarks, makeSigns } from './landmarks.js';
@@ -24,12 +25,12 @@ const tick = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 
 const saved = JSON.parse(localStorage.getItem('haicheng-save') || 'null');
 const isMobile = /Android|iPhone|iPad/i.test(navigator.userAgent);
 G.settings = { quality: saved?.quality ?? (isMobile ? 0 : 1), sens: saved?.sens ?? 1 };
-G.save = () => localStorage.setItem('haicheng-save', JSON.stringify({ progress: G.progress, money: G.money, quality: G.settings.quality, sens: G.settings.sens, inv: G.player.inv, ammo: G.player.ammo, clock: G.clock }));
+G.save = () => localStorage.setItem('haicheng-save', JSON.stringify({ progress: G.progress, money: G.money, quality: G.settings.quality, sens: G.settings.sens, inv: G.player.inv, ammo: G.player.ammo, clock: G.clock, name: $('heroName').value.trim() || '陈龙', played: G.started || !!saved?.played }));
 
 async function boot() {
   const q = G.settings.quality;
-  const renderer = new THREE.WebGLRenderer({ antialias: q < 2, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, q > 1 ? 2 : q > 0 ? 1.25 : 1));
+  const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, q > 1 ? 1.5 : q > 0 ? 1.25 : 1));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.enabled = q > 0; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.6;
@@ -49,11 +50,16 @@ async function boot() {
   initSignals(scene); initBeams(scene); initWeather(scene);
 
   // composer with bloom
-  const composer = new EffectComposer(renderer);
+  // the canvas 'antialias' flag does nothing once we render through a composer:
+  // high quality multisamples the composer's target (4x), balanced uses a cheap SMAA pass instead
+  const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: q > 1 ? 4 : 0 });
+  const composer = new EffectComposer(renderer, rt);
   composer.addPass(new RenderPass(scene, camera));
   const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.5, 0.5, 0.85);
   if (q > 0) composer.addPass(bloom);
   composer.addPass(new OutputPass());
+  if (q === 1) composer.addPass(new SMAAPass(window.innerWidth * renderer.getPixelRatio(), window.innerHeight * renderer.getPixelRatio()));
+  composer.setSize(window.innerWidth, window.innerHeight);
   G.composer = composer; G.bloom = bloom;
 
   status('正在召唤市民与车流…'); await tick();
@@ -87,7 +93,15 @@ async function boot() {
   $('loading').style.display = 'none';
   $('menu').style.display = 'flex';
   $('continueInfo').textContent = G.progress > 0 ? `进度：${MISSION_TITLES[G.progress] ? '下一个任务：' + MISSION_TITLES[G.progress] : '主线已通关'} · ¥${G.money}` : '';
-  $('quality').value = String(G.settings.quality);
+  $('quality').value = $('quality2').value = String(G.settings.quality);
+  $('sens').value = String(G.settings.sens);
+  if (saved?.name) $('heroName').value = saved.name;
+  // first visit: one primary "start" button that plays the opening; returning players get continue / new / replay
+  const hasSave = !!saved && (saved.progress > 0 || !!saved.played);
+  $('btnContinue').style.display = hasSave ? '' : 'none';
+  $('btnIntro').style.display = hasSave ? '' : 'none';
+  $('btnNew').textContent = hasSave ? '新游戏' : '开始游戏';
+  $('btnNew').classList.toggle('sec', hasSave);
   loop();
 }
 
@@ -141,13 +155,14 @@ function startGame(fresh, intro = fresh) {
   if (intro) { $('hud').style.display = 'none'; playIntro(go, playScore()); } else go();
   G.save();
 }
-$('btnNew').onclick = () => startGame(true);
+$('btnNew').onclick = () => { if (G.progress > 0 && !confirm('新游戏会清除当前存档进度，确定吗？')) return; startGame(true); };
 $('btnContinue').onclick = () => startGame(false);
 $('btnIntro').onclick = () => startGame(false, true);
 $('btnResume').onclick = () => togglePause(false);
-$('quality').onchange = () => { G.settings.quality = +$('quality').value; G.save(); };
+const applyQuality = (q) => { G.settings.quality = q; G.save(); $('menu').style.display = $('pause').style.display = 'none'; $('loading').style.display = 'flex'; status('正在切换画质…'); location.reload(); };
+$('quality').onchange = () => applyQuality(+$('quality').value);
 $('sens').oninput = () => { G.settings.sens = +$('sens').value; };
-$('btnReload').onclick = () => { G.save(); location.reload(); };
+$('btnReload').onclick = () => applyQuality(+$('quality2').value);
 
 // mobile touch controls
 if (isMobile) {

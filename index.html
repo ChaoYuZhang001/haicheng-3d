@@ -22,21 +22,22 @@
   <div class="menu-card">
     <div class="logo">海城<span>风云</span></div>
     <div class="tag">HAICHENG STORIES · 一座以上海为原型的开放世界</div>
-    <p class="story">三年前，父亲死于一场"意外"。如今你回到海城——外滩的钟声、陆家嘴的灯火、老城厢的面馆都还在，<br>黑虎帮和他们背后的华盛集团也还在。</p>
+    <p class="story"><span>三年前，父亲死于一场“意外”。</span><br><span>如今你回到海城，</span><span>外滩的钟声、</span><span>陆家嘴的灯火、</span><span>老城厢的面馆都还在，</span><br><span>黑虎帮和他们背后的华盛集团</span><span>也还在。</span></p>
     <label>主角名字 <input id="heroName" value="陈龙" maxlength="6"></label>
-    <label>画质 <select id="quality"><option value="0">流畅（无阴影）</option><option value="1">均衡</option><option value="2">高画质</option></select></label>
+    <label>画质 <select id="quality"><option value="0">流畅（无阴影）</option><option value="1">均衡</option><option value="2">高画质</option></select><span class="hint">切换后自动重新加载</span></label>
     <div class="btns"><button id="btnContinue">继续游戏</button><button id="btnNew" class="sec">新游戏</button></div>
     <a id="btnIntro" class="link">▶ 重看开场（含配乐）</a>
     <div id="continueInfo"></div>
     <div class="keys"><b>WASD</b> 移动/驾驶 · <b>鼠标</b> 视角 · <b>左键</b> 攻击 · <b>右键</b> 瞄准 · <b>Shift</b> 冲刺 · <b>空格</b> 跳/手刹 · <b>F</b> 上下车 · <b>Q/E/1-5</b> 武器 · <b>R</b> 换弹 · <b>M</b> 地图 · <b>T</b> 电台 · <b>Esc</b> 暂停</div>
-    <div class="note">原创作品，所有人物、帮派、公司均为虚构。画质改动需在暂停菜单"应用并重载"。</div>
+    <div class="note">原创作品，所有人物、帮派、公司均为虚构。</div>
   </div>
 </div>
 
 <div id="pause"><div class="menu-card small">
   <div class="logo">暂停</div>
   <label>鼠标灵敏度 <input id="sens" type="range" min="0.3" max="2.5" step="0.1" value="1"></label>
-  <div class="btns"><button id="btnResume">继续</button><button id="btnReload" class="sec">应用画质并重载</button></div>
+  <label>画质 <select id="quality2"><option value="0">流畅（无阴影）</option><option value="1">均衡</option><option value="2">高画质</option></select><span class="hint">进度会自动保存</span></label>
+  <div class="btns"><button id="btnResume">继续</button><button id="btnReload" class="sec">应用画质（重新加载）</button></div>
   <div class="keys"><b>WASD</b> 移动/驾驶 · <b>鼠标</b> 视角 · <b>左键</b> 攻击 · <b>右键</b> 瞄准 · <b>Shift</b> 冲刺 · <b>空格</b> 跳/手刹 · <b>F</b> 上下车/抢车 · <b>Q/E/滚轮</b> 换武器 · <b>R</b> 换弹 · <b>M</b> 地图 · <b>T</b> 换电台 · <b>H</b> 喇叭 · <b>C</b> 视角回正</div>
 </div></div>
 
