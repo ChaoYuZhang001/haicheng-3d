@@ -37,6 +37,12 @@ export function initAudio() {
   document.addEventListener('visibilitychange', () => { (document.hidden ? ctx.suspend() : ctx.resume())?.catch?.(() => {}); });
 }
 
+// shared with feature modules (weather thunder, metro chimes, the trailer): the context, master bus and the noise source
+export const audioCtx = () => ctx;
+export const audioMaster = () => master;
+export const audioNoise = () => noiseBuf;
+export function sfxNoise(dur, freq, q, vol, type = 'lowpass') { if (ctx) noise(dur, freq, q, vol, type); }
+export function sfxTone(freq, dur, vol, type = 'sine', slide = 0) { if (ctx) tone(freq, dur, vol, type, slide); }
 function noise(dur, freq, q, vol, type = 'lowpass', decay = 4) {
   const s = ctx.createBufferSource(); s.buffer = noiseBuf; s.playbackRate.value = 0.8 + Math.random() * 0.4;
   const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;

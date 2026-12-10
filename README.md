@@ -1,4 +1,8 @@
+> 🙏 感谢 [CiYuan2API](https://ciyuan2api.com) 赞助的 kiro 高智 opus-5-5
+
 # 海城风云 · Haicheng Stories
+
+在线游玩：https://chaoyuzhang001.github.io/haicheng-3d/ · 项目地址：https://github.com/ChaoYuZhang001/haicheng-3d
 
 一个在浏览器里运行的 3D 开放世界动作冒险游戏。城市以上海为原型：外滩的石头大楼和海关钟楼、黄浦江、陆家嘴的电视塔与超高层、南京路步行街、人民广场、新天地石库门、老城厢与豫园湖心亭、世博园、外高桥码头。
 

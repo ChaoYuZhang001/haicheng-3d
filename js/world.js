@@ -313,8 +313,11 @@ export const instances = { tree: [], lamp: [], light: [], bench: [] };
 export const signs = [];
 export const parks = [];
 
+// every flat roof the generator makes: { cx, cz, w, d, y, style } (for rooftop props added later, without rand())
+export const roofs = [];
 export function building(style, cx, cz, w, d, h, opts = {}) {
   const y0 = opts.y0 ?? CURB;
+  if (!opts.noRoof) roofs.push({ cx, cz, w, d, y: y0 + h, style, h });
   const off = [((rand() * 4) | 0) * 0.25, ((rand() * 4) | 0) * 0.25];
   bld(style).walls(cx, cz, w, d, y0, h, [16, 14], off);
   if (!opts.noRoof) {
@@ -342,6 +345,7 @@ function tower(cx, cz, w, d, h, style) {
     bld(style).walls(cx, cz, tw, td, y, th, [16, 14], [((rand() * 4) | 0) * 0.25, 0]);
     y += th; rem -= th;
     bld('roof').top(cx, cz, tw, td, y);
+    if (t === tiers - 1) roofs.push({ cx, cz, w: tw, d: td, y, style, h: y - CURB, tower: true });
     if (t < tiers - 1) { tw *= rr(0.75, 0.9); td *= rr(0.75, 0.9); }
   }
   if (rand() < 0.5) { bld('roof').box(cx, cz, 1, 1, y, rr(8, 25)); }

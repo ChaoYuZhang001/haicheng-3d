@@ -15,6 +15,7 @@ import { updatePopulation, spawnTraffic, spawnParked } from './spawn.js';
 import { initMissions, updateMissions, onPlayerDied, GIVERS, MISSION_TITLES, refreshGivers, retryMission } from './missions.js';
 import { buildStory, updateStory } from './story2.js';
 import { cutsceneKey } from './cutscene.js';
+import { loadPlugins, callPlugins, savePlugins, loadPluginSaves } from './plugins.js';
 import { initHud, updateHud } from './hud.js';
 import { initSide, updateSide, sideKey, shopKey, resetSide } from './side.js';
 import { buildFleet, initFleet, updateFleet } from './fleet.js';
@@ -32,7 +33,7 @@ const tick = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 
 const saved = JSON.parse(localStorage.getItem('haicheng-save') || 'null');
 const isMobile = /Android|iPhone|iPad/i.test(navigator.userAgent);
 G.settings = { quality: saved?.quality ?? (isMobile ? 0 : 1), sens: saved?.sens ?? 1, timeMode: saved?.timeMode ?? 'real' }; // timeMode: 'real' follows the device clock, 'fast' = 24-minute days
-G.save = () => localStorage.setItem('haicheng-save', JSON.stringify({ progress: G.progress, money: G.money, quality: G.settings.quality, sens: G.settings.sens, timeMode: G.settings.timeMode, inv: G.player.inv, ammo: G.player.ammo, clock: G.clock, side: G.sideSave, ending: G.ending || null, name: $('heroName').value.trim() || '陈龙', played: G.started || !!saved?.played }));
+G.save = () => localStorage.setItem('haicheng-save', JSON.stringify({ progress: G.progress, money: G.money, quality: G.settings.quality, sens: G.settings.sens, timeMode: G.settings.timeMode, inv: G.player.inv, ammo: G.player.ammo, clock: G.clock, side: G.sideSave, ending: G.ending || null, plugins: savePlugins(), name: $('heroName').value.trim() || '陈龙', played: G.started || !!saved?.played }));
 
 async function boot() {
   const q = G.settings.quality;
@@ -54,6 +55,7 @@ async function boot() {
   finalizeCity(scene); makeSigns(scene);
   if (!/nostreet/.test(location.search)) G.streetStats = buildStreet(scene, instances);
   buildFleet(scene); buildStory(scene); // before initEnv, which collects the glowing materials
+  await loadPlugins(); callPlugins('build', scene);
   status('正在布置天空与黄浦江…'); await tick();
   initEnv(scene, renderer, q); initFx(scene);
   initSignals(scene); initBeams(scene); initWeather(scene);
@@ -91,6 +93,7 @@ async function boot() {
   spawnParked(210, 120, Math.PI, 'police'); spawnParked(-540, 200, 0, 'sports'); spawnParked(430, 300, 0, 'van');
   spawnParked(-641, 300, 0, 'super'); spawnParked(219, -300, Math.PI, 'super'); spawnParked(-421, 520, 0, 'ev'); spawnParked(-311, 80, Math.PI, 'ev');
   initFleet(); // boats at the docks, helicopters on the pads, motorbikes at the kerb
+  callPlugins('init'); loadPluginSaves(saved?.plugins);
   for (const [k, x, z, a] of [['pistol', -440, -60, 48], ['smg', -150, -470, 90], ['shotgun', 300, -60, 24], ['rifle', -660, 640, 90], ['health', -310, -220, 0], ['health', 220, -330, 0], ['armor', -95, -500, 0], ['armor', 556, 300, 0], ['health', -150, 200, 0], ['smg', 556, 120, 90]])
     addPickup(k, x, 0.15, z, a, 60);
   for (let i = 0; i < 26; i++) spawnTraffic(15, 220);
@@ -130,6 +133,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Escape' || e.code === 'KeyP') { togglePause(); return; }
   if (G.paused) return;
   if (G.cutscene) { if (!e.repeat) cutsceneKey(e.code); e.preventDefault(); return; } // skip it, or pick a choice
+  if (callPlugins('key', e.code, e)) { e.preventDefault(); return; }
   G.keys[e.code] = true;
   if (e.code === 'KeyF' || e.code === 'Enter') G.player.tryEnter();
   if (e.code === 'KeyY') retryMission();
@@ -153,7 +157,8 @@ addEventListener('mousedown', (e) => {
 addEventListener('mouseup', (e) => { if (e.button === 0) G.mouse.down = false; if (e.button === 2) G.mouse.right = false; });
 addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('wheel', (e) => {
-  if (!G.started || G.paused || G.player.vehicle || G.cutscene) return;
+  if (!G.started || G.paused || G.cutscene || callPlugins('wheel', e)) return;
+  if (G.player.vehicle) return;
   if (G.player.scoped) G.scopeFov = clamp((G.scopeFov || 12) * (e.deltaY > 0 ? 1.25 : 0.8), 4, 24); // scope magnification
   else G.player.cycle(e.deltaY > 0 ? 1 : -1);
 });
@@ -302,6 +307,7 @@ function loop() {
   requestAnimationFrame(loop);
   const now = performance.now();
   let dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (G.loopOff) return; // automated tests step and render on demand
   if (!G.started || G.paused) { G.composer.render(); return; }
   step(dt);
   G.composer.render();
@@ -318,7 +324,7 @@ function step(dt) {
     P.update(h);
     updatePopulation(h);
   }
-  updatePickups(dt, P); updateMissions(dt); updateStory(dt); updateSide(dt); updateFleet(dt); updateGarage(dt); updateFx(dt);
+  updatePickups(dt, P); updateMissions(dt); updateStory(dt); callPlugins('update', dt); updateSide(dt); updateFleet(dt); updateGarage(dt); updateFx(dt);
   // steam rising from street-stall pots near the player
   if ((G.steamT = (G.steamT || 0) - dt) <= 0) { G.steamT = 0.25; const f = P.vehicle ? P.vehicle.pos : P.pos; for (const p of G_steam) if (Math.abs(p[0] - f.x) < 45 && Math.abs(p[2] - f.z) < 45) G.fx.emit({ x: p[0], y: p[1], z: p[2] }, { x: (Math.random() - 0.5) * 0.3, y: 0.7 + Math.random() * 0.4, z: (Math.random() - 0.5) * 0.3 }, [0.92, 0.92, 0.92], 0.22, 0.25, 2.2, { grow: 0.5, drag: 0.6 }); }
   if (G.cine) G.cine(dt);
