@@ -1,7 +1,7 @@
 // 高架: visual elevated expressways over the z=0 road (x -760..-110) and the
 // x=-430 road (north-south), crossing at a two-level interchange. Not drivable.
 import * as THREE from 'three';
-import { addCircle, groundY } from './world.js';
+import { addCircle, groundY, collideCircle, onRoad } from './world.js';
 import { G } from './state.js';
 
 const Y = 13.2;          // deck surface
@@ -9,7 +9,7 @@ const DT = 0.7;          // slab thickness
 const EW_A = -760, EW_B = -110;   // east-west deck, along z = 0
 const NS_A = -770, NS_B = 770;    // north-south deck, along x = -430
 const IX = -430, IZ = 0;          // interchange
-const COFF = 11.3;       // column offset from road centre: past the lanes, at the curb
+const COFF = 12.2;       // column offset from road centre: past the lanes, at the curb
 const SPAN = 36;         // column spacing
 const BAR = 1.15, BT = 0.32;      // barrier height / thickness
 const dummy = new THREE.Object3D();
@@ -51,28 +51,31 @@ const buf = () => ({ p: [], n: [], uv: [], i: [] });
 
 // ------------------------------------------------------------- layout
 const cols = [];   // {x, z, h, kind}
-function column(x, z, h) { cols.push({ x, z, h }); }
+// a column (radius ~1 m) must stay off every road, including crossing ones
+const clear = (x, z) => !onRoad(x, z) && !onRoad(x + 1.2, z) && !onRoad(x - 1.2, z) && !onRoad(x, z + 1.2) && !onRoad(x, z - 1.2);
+function pair(x0, z0, x1, z1, h) { if (clear(x0, z0) && clear(x1, z1)) cols.push({ x: x0, z: z0, h }, { x: x1, z: z1, h }); }
 
 // east-west columns, both curbs; skipped under the upper deck of the interchange
 for (let x = EW_A + 6; x <= EW_B - 6; x += SPAN) {
   if (Math.abs(x - IX) < 14) continue;
-  column(x, -COFF, Y - DT); column(x, COFF, Y - DT);
+  pair(x, -COFF, x, COFF, Y - DT);
 }
 // north-south columns hold the upper deck (clear of the lower deck by 3 m)
 const NS_Y = Y + 6.4;
 for (let z = NS_A + 6; z <= NS_B - 6; z += SPAN) {
   if (Math.abs(z - IZ) < 14) continue;
-  column(IX - COFF, z, NS_Y - DT); column(IX + COFF, z, NS_Y - DT);
+  pair(IX - COFF, z, IX + COFF, z, NS_Y - DT);
 }
 // the central column of the interchange
-const DRAGON = { x: IX, z: IZ, h: NS_Y - DT };
+const DRAGON = { x: IX - 13.5, z: IZ - 13.5, h: NS_Y - DT };
 
 // ------------------------------------------------------------- build
 let ledMat, signMat, lampMat, headMat, tailMat, dragonMat, ivyMat;
 let cars = null; // { mesh, lanes, n }
 const NIGHT = [];
 
-function build(scene) {
+function build(root) {
+  const scene = new THREE.Group(); scene.name = 'elevated2'; root.add(scene);
   const q = (G.settings && G.settings.quality) || 1;
   const conc = new THREE.MeshStandardMaterial({ color: 0x9a9b9e, roughness: 0.9, metalness: 0.05 });
   const asphalt = new THREE.MeshStandardMaterial({ color: 0x3c3e42, roughness: 0.85 });
@@ -105,11 +108,11 @@ function build(scene) {
   box(bar, EW_A, Y, -BT / 2, EW_B, Y + 0.55, BT / 2);
   box(bar, IX - BT / 2, NS_Y, NS_A, IX + BT / 2, NS_Y + 0.55, NS_B);
   // lane lines: white dashes between lanes, yellow median dashes
-  for (let x = EW_A + 4; x < EW_B - 2; x += 8) {
+  for (let x = EW_A + 2; x < EW_B - 2; x += 6) {
     box(marks, x, Y + 0.02, 5.4, x + 4, Y + 0.05, 5.55);
     box(marks, x, Y + 0.02, -5.55, x + 4, Y + 0.05, -5.4);
   }
-  for (let z = NS_A + 4; z < NS_B - 2; z += 8) {
+  for (let z = NS_A + 2; z < NS_B - 2; z += 6) {
     box(marks, IX + 5.4, NS_Y + 0.02, z, IX + 5.55, NS_Y + 0.05, z + 4);
     box(marks, IX - 5.55, NS_Y + 0.02, z, IX - 5.4, NS_Y + 0.05, z + 4);
   }
@@ -122,10 +125,10 @@ function build(scene) {
     box(extra, IX - 11.12, NS_Y + BAR, z, IX - 11, NS_Y + BAR + 2.4, z + 34);
   }
   // ramps: short visual slopes ending at the curb, not on the road
-  ramp(extra, -700, -1, -1);   // west end, south side, descending westwards
-  ramp(extra, -160, 1, 1);     // east end, north side, descending eastwards
-  rampNS(extra, -640, -1);     // north end, west side
-  rampNS(extra, 640, 1);       // south end, east side
+  ramp(deck, -700, -1, -1);   // west end, south side, descending westwards
+  ramp(deck, -160, 1, 1);     // east end, north side, descending eastwards
+  rampNS(deck, -602, -1);     // north end, west side (ends at z -648, short of the z -660 road)
+  rampNS(deck, 602, 1);       // south end, east side
 
   scene.add(mesh(geo(deck), conc));
   // asphalt driving surface (thin, no shadow)
@@ -159,7 +162,7 @@ function ramp(b, x, side, dir) {
   for (let i = 0; i < steps; i++) {
     const t0 = i / steps, t1 = (i + 1) / steps;
     const y0 = Y * (1 - t0), y1 = Y * (1 - t1);
-    box(b, x + dir * len * t0, Math.min(y0, y1) - 0.4, side * (11 + 2), x + dir * len * t1, Math.max(y0, y1), side * (11 + 9));
+    box(b, x + dir * len * t0, Math.min(y0, y1) - 0.4, side * 11.4, x + dir * len * t1, Math.max(y0, y1), side * 16);
   }
 }
 function rampNS(b, z, side) {
@@ -167,14 +170,14 @@ function rampNS(b, z, side) {
   for (let i = 0; i < steps; i++) {
     const t0 = i / steps, t1 = (i + 1) / steps;
     const y0 = NS_Y * (1 - t0), y1 = NS_Y * (1 - t1);
-    box(b, IX + side * (11 + 2), Math.min(y0, y1) - 0.4, z + dir * len * t0, IX + side * (11 + 9), Math.max(y0, y1), z + dir * len * t1);
+    box(b, IX + side * 11.4, Math.min(y0, y1) - 0.4, z + dir * len * t0, IX + side * 16, Math.max(y0, y1), z + dir * len * t1);
   }
 }
 
 function columns(scene, conc, metal) {
   const n = cols.length;
-  const shaft = new THREE.CylinderGeometry(0.42, 0.5, 1, 8);
-  const cap = new THREE.BoxGeometry(1.5, 0.35, 1.5);
+  const shaft = new THREE.CylinderGeometry(0.85, 0.95, 1, 8);
+  const cap = new THREE.BoxGeometry(2.6, 0.6, 2.2);
   const shafts = new THREE.InstancedMesh(shaft, conc, n);
   const caps = new THREE.InstancedMesh(cap, metal, n);
   cols.forEach((c, i) => {
@@ -182,11 +185,18 @@ function columns(scene, conc, metal) {
     shafts.setMatrixAt(i, dummy.matrix);
     dummy.position.set(c.x, c.h + 0.18, c.z); dummy.scale.set(1, 1, 1); dummy.updateMatrix();
     caps.setMatrixAt(i, dummy.matrix);
-    addCircle(c.x, c.z, 0.6, c.h); // small collider, at the curb, clear of the lanes
+    addCircle(c.x, c.z, 1.05, c.h); // small collider, at the curb, clear of the lanes
   });
   shafts.castShadow = caps.castShadow = true;
   shafts.receiveShadow = true;
   scene.add(shafts); scene.add(caps);
+  // crossbeams tying each pair of columns under the deck
+  const beams = buf();
+  for (let i = 0; i < cols.length; i += 2) {
+    const a = cols[i], b = cols[i + 1];
+    box(beams, Math.min(a.x, b.x), a.h - 1.1, Math.min(a.z, b.z) - 0.4, Math.max(a.x, b.x), a.h - 0.3, Math.max(a.z, b.z) + 0.4);
+  }
+  scene.add(mesh(geo(beams), conc));
 }
 
 // the central column: white shaft wrapped in a gold spiral dragon
@@ -196,19 +206,18 @@ function dragon(scene) {
   const shaft = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.25, h, 16), white);
   shaft.position.set(DRAGON.x, h / 2, DRAGON.z);
   shaft.castShadow = true; scene.add(shaft);
-  addCircle(DRAGON.x, DRAGON.z, 1.5, h);
-  const turns = 4, seg = 14 * turns;
+  addCircle(DRAGON.x, DRAGON.z, 1.9, h);
+  const turns = 5, seg = 16 * turns, R = 1.35;
   const body = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(
     Array.from({ length: seg + 1 }, (_, i) => {
-      const t = i / seg;
-      const a = t * turns * Math.PI * 2;
-      return new THREE.Vector3(DRAGON.x + Math.cos(a) * 1.55, h * (0.06 + 0.9 * t), DRAGON.z + Math.sin(a) * 1.55);
-    })), Math.round(seg / 2), 0.28, 7, false);
+      const t = i / seg, a = t * turns * Math.PI * 2;
+      return new THREE.Vector3(DRAGON.x + Math.cos(a) * R, h * (0.04 + 0.92 * t), DRAGON.z + Math.sin(a) * R);
+    })), seg, 0.42, 8, false);
   const m = new THREE.Mesh(body, dragonMat); m.castShadow = true; scene.add(m);
   // head at the top of the spiral
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.55, 10, 8), dragonMat);
   const a = turns * Math.PI * 2;
-  head.position.set(DRAGON.x + Math.cos(a) * 1.55, h * 0.96, DRAGON.z + Math.sin(a) * 1.55);
+  head.position.set(DRAGON.x + Math.cos(a) * R, h * 0.97, DRAGON.z + Math.sin(a) * R);
   head.scale.set(1.4, 0.8, 0.9); scene.add(head);
 }
 
@@ -367,4 +376,5 @@ function update(dt) {
   tails.instanceMatrix.needsUpdate = true;
 }
 
-export const plugin = { name: 'elevated2', build, update };
+window.__elev = { cols, dragon: DRAGON, group: () => G.scene.getObjectByName('elevated2'), probe: (x, z) => { const p = { x, z }; return collideCircle(p, 1.0, 1) ? [+p.x.toFixed(2), +p.z.toFixed(2)] : null; } };
+export const plugin = { name: 'elevated2', build, update, probe: (x, z) => { const p = { x, z }; return collideCircle(p, 1.0, 1) ? [+p.x.toFixed(2), +p.z.toFixed(2)] : null; } };
