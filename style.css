@@ -213,3 +213,4 @@ details.keys > div { margin-top: 8px; } details.keys .tk { color: #8fb8ff; }
 }
 @media (max-width: 620px) { .menu-card.wide { flex-direction: column; } .menu-card.wide .side { border-left: none; border-top: 1px solid rgba(255,255,255,0.08); } }
 @media (max-height: 500px) { body.touch .touchpad { transform: scale(0.82); transform-origin: 100% 100%; } body.touch #stick { left: calc(150px + env(safe-area-inset-left)); transform: scale(0.9); transform-origin: 0 100%; } body.touch #radarwrap { width: 120px; } body.touch #minimap { width: 120px; height: 120px; } body.touch #topright { transform: scale(0.78); transform-origin: 100% 0; } }
+.menu-card.wide .links { display: flex; gap: 22px; flex-wrap: wrap; }
