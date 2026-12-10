@@ -40,7 +40,7 @@ const jitter = (g, k, seed) => {
 // Items are grouped into 160 m tiles, one InstancedMesh per tile, so the camera and shadow passes can cull whole tiles
 // and tiles beyond FAR metres are hidden outright (fog has swallowed them by then).
 const TILE = 160, FAR = 340, tiles = [];
-function tiled(scene, geo, mat, items, place, tint, shadow = true) {
+export function tiled(scene, geo, mat, items, place, tint, shadow = true) {
   const groups = new Map();
   for (const it of items) { const k = `${Math.floor(it[0] / TILE)},${Math.floor(it[1] / TILE)}`; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(it); }
   const d = new THREE.Object3D(), col = new THREE.Color();
@@ -62,7 +62,7 @@ export function updateStreet(dt, focus) {
 
 // ---------------------------------------------------------------- trees
 // Each species: trunk geometry, canopy geometry (both at scale 1), colours.
-function species() {
+export function species() {
   const blob = (r, y, x = 0, z = 0, seed = 1) => jitter(new THREE.IcosahedronGeometry(r, 1), 0.3, seed).translate(x, y, z);
   return {
     // 法国梧桐 (London plane): tall pale trunk forking into a broad, high crown — the classic old French Concession street tree
