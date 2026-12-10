@@ -4,7 +4,7 @@ import { createScore } from './score.js';
 
 // volume buses (settings menu): `master` carries the sound effects (feature modules connect to it too); music and the radio have their own buses
 let mainOut, musicBus, radioBus; const vols = { master: 1, music: 1, sfx: 1, radio: 1 };
-let ctx, master, engOsc, engOsc2, engGain, engFilter, sirenOsc, sirenGain, noiseBuf, radio, ambient, chopLfo, chopLevel;
+let ctx, master, engOsc, engOsc2, engGain, engFilter, engPulse, pulseLfo, pulseDepth, whineOsc, whineGain, servoOsc, servoGain, clatF, clatLfo, clatLevel, roarF, roarGain, vox = '', sirenOsc, sirenGain, noiseBuf, radio, ambient, chopLfo, chopLevel;
 export function initAudio() {
   if (ctx) { ctx.resume(); return; }
   ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -18,8 +18,24 @@ export function initAudio() {
   engOsc2 = ctx.createOscillator(); engOsc2.type = 'square';
   engFilter = ctx.createBiquadFilter(); engFilter.type = 'lowpass'; engFilter.frequency.value = 400;
   engGain = ctx.createGain(); engGain.gain.value = 0;
-  engOsc.connect(engFilter); engOsc2.connect(engFilter); engFilter.connect(engGain); engGain.connect(master);
-  engOsc.start(); engOsc2.start();
+  engOsc.connect(engFilter); engOsc2.connect(engFilter);
+  // per-vehicle voices: an LFO throbs the engine level (diesel and tank pulse, motorbike rasp; depth 0 for cars)
+  engPulse = ctx.createGain(); engPulse.gain.value = 1; engFilter.connect(engPulse); engPulse.connect(engGain); engGain.connect(master);
+  pulseLfo = ctx.createOscillator(); pulseDepth = ctx.createGain(); pulseDepth.gain.value = 0; pulseLfo.connect(pulseDepth); pulseDepth.connect(engPulse.gain);
+  engOsc.start(); engOsc2.start(); pulseLfo.start();
+  // tank turbo and jet turbine whine; turret traverse servo
+  whineOsc = ctx.createOscillator(); whineOsc.type = 'sine'; whineGain = ctx.createGain(); whineGain.gain.value = 0; whineOsc.connect(whineGain); whineGain.connect(master); whineOsc.start();
+  servoOsc = ctx.createOscillator(); servoOsc.type = 'triangle'; servoGain = ctx.createGain(); servoGain.gain.value = 0; servoOsc.connect(servoGain); servoGain.connect(master); servoOsc.start();
+  // track clatter: narrow band noise chopped by a square LFO at the track-link rate (squeaky metal rattle)
+  const clatSrc = ctx.createBufferSource(); clatSrc.buffer = noiseBuf; clatSrc.loop = true;
+  clatF = ctx.createBiquadFilter(); clatF.type = 'bandpass'; clatF.frequency.value = 2200; clatF.Q.value = 3;
+  const clatAmp = ctx.createGain(); clatAmp.gain.value = 1; clatLevel = ctx.createGain(); clatLevel.gain.value = 0;
+  clatLfo = ctx.createOscillator(); clatLfo.type = 'square'; clatLfo.frequency.value = 10; clatLfo.connect(clatAmp.gain);
+  clatSrc.connect(clatF); clatF.connect(clatAmp); clatAmp.connect(clatLevel); clatLevel.connect(master); clatSrc.start(); clatLfo.start();
+  // jet: continuous turbine roar
+  const roarSrc = ctx.createBufferSource(); roarSrc.buffer = noiseBuf; roarSrc.loop = true; roarSrc.playbackRate.value = 0.9;
+  roarF = ctx.createBiquadFilter(); roarF.type = 'lowpass'; roarF.frequency.value = 600; roarF.Q.value = 0.7;
+  roarGain = ctx.createGain(); roarGain.gain.value = 0; roarSrc.connect(roarF); roarF.connect(roarGain); roarGain.connect(master); roarSrc.start(0, 0.7);
   // helicopter rotor: low filtered noise whose level an LFO pulses once per blade pass
   const chopSrc = ctx.createBufferSource(); chopSrc.buffer = noiseBuf; chopSrc.loop = true;
   const chopF = ctx.createBiquadFilter(); chopF.type = 'lowpass'; chopF.frequency.value = 260; chopF.Q.value = 1.2;
@@ -136,7 +152,30 @@ export function updateAudio(dt) {
   if (!ctx) return;
   const v = G.player?.vehicle;
   const t = ctx.currentTime;
-  if (v && !v.dead && v.kind === 'heli') {
+  const live = v && !v.dead, jet = live && v.t.jet, tank = live && v.type === 'tank';
+  const voice = !live ? '' : jet ? 'jet' : v.kind === 'heli' ? 'heli' : tank ? 'tank' : v.t.electric ? 'ev' : v.kind === 'bike' ? 'bike' : (v.type === 'bus' || v.type === 'van' || v.t.mass >= 1.6) && v.kind !== 'boat' ? 'diesel' : 'car';
+  if (voice !== vox) { vox = voice; pulseLfo.type = voice === 'bike' ? 'square' : 'sine'; } // only on a change of vehicle
+  let pd = 0, wh = 0, srv = 0, cl = 0, ro = 0; // levels of the extra voices; zero unless the branch below sets them
+  if (jet) {
+    // jet: a steady turbine roar that opens up with the throttle, a whine rising with spool, a low rumble underneath
+    const r = v.thr || 0, sp = Math.min(1, (v.spd || 0) / 140);
+    roarF.frequency.setTargetAtTime(380 + r * 2600 + sp * 600, t, 0.25); ro = 0.05 + r * 0.24;
+    whineOsc.frequency.setTargetAtTime(1500 + r * 3600 + sp * 700, t, 0.4); wh = 0.006 + r * 0.03;
+    engOsc.frequency.setTargetAtTime(45 + r * 40, t, 0.3); engOsc2.frequency.setTargetAtTime(90 + r * 80, t, 0.3);
+    engFilter.frequency.setTargetAtTime(260 + r * 400, t, 0.2);
+    engGain.gain.setTargetAtTime(0.03 + r * 0.05, t, 0.2);
+  } else if (tank) {
+    // tank: a slow-revving diesel (deep saw, strong throb at half the firing rate), turbo whine, track clatter, turret servo
+    const k = Math.min(1, Math.abs(v.speedF) / v.t.max), push = G.keys.KeyW || G.keys.KeyS || G.padDrive ? 1 : 0, r = Math.min(1, 0.15 + k * 0.7 + push * 0.2);
+    const f = 26 + r * 26;
+    engOsc.frequency.setTargetAtTime(f, t, 0.15); engOsc2.frequency.setTargetAtTime(f * 0.5, t, 0.15);
+    engFilter.frequency.setTargetAtTime(170 + r * 520, t, 0.15);
+    engGain.gain.setTargetAtTime(0.15 + r * 0.07, t, 0.15);
+    pulseLfo.frequency.setTargetAtTime(f * 0.25 + 3, t, 0.15); pd = 0.85;
+    whineOsc.frequency.setTargetAtTime(700 + r * 1500, t, 0.5); wh = 0.003 + r * r * 0.014;
+    clatLfo.frequency.setTargetAtTime(3 + Math.abs(v.speedF) * 2.1, t, 0.1); clatF.frequency.setTargetAtTime(1500 + k * 1500, t, 0.15); cl = k > 0.02 ? 0.05 + k * 0.1 : 0;
+    const tr = Math.min(1, (G.turretRate || 0) / 1.2); servoOsc.frequency.setTargetAtTime(240 + tr * 320, t, 0.08); srv = tr > 0.04 ? 0.006 + tr * 0.022 : 0;
+  } else if (live && v.kind === 'heli') {
     // turbine whine plus blade chop: the gain pulses once per blade pass (4 blades, ~5 rev/s at full spool)
     const r = v.rotor || 0;
     engOsc.frequency.setTargetAtTime(60 + r * 25, t, 0.3); engOsc2.frequency.setTargetAtTime(700 + r * 1100, t, 0.4);
@@ -144,13 +183,29 @@ export function updateAudio(dt) {
     engGain.gain.setTargetAtTime(r * 0.035 * (v.t.quiet ? 0.6 : 1), t, 0.2); // turbine whine under the chop
     chopLfo.frequency.setTargetAtTime(3 + r * 10, t, 0.3); // ~13 blade passes a second at full spool
     chopLevel.gain.setTargetAtTime(r * 1.2 * (v.t.quiet ?? 1), t, 0.2);
-  } else if (v && !v.dead && v.t.electric) {
+  } else if (voice === 'ev') {
     // electric motor: no gears, a thin whine rising smoothly with speed, almost silent at a standstill
     const k = Math.abs(v.speedF) / v.t.max;
     engOsc.frequency.setTargetAtTime(180 + k * 1500, t, 0.08); engOsc2.frequency.setTargetAtTime(90 + k * 750, t, 0.08);
     engFilter.frequency.setTargetAtTime(500 + k * 2200, t, 0.1);
     engGain.gain.setTargetAtTime(0.004 + k * 0.03 + (G.keys.KeyW ? 0.008 : 0), t, 0.15);
-  } else if (v && !v.dead) {
+  } else if (voice === 'bike') {
+    // motorbike: high revs and raspy (square-chopped, bright filter), quick gear changes
+    const rpm = Math.min(1, Math.abs(v.speedF) / v.t.max), gear = Math.min(5, Math.floor(rpm * 6)), inGear = rpm * 6 - gear;
+    const f = 62 + inGear * 105 + gear * 14 + (G.keys.KeyW ? 14 : 0);
+    engOsc.frequency.setTargetAtTime(f, t, 0.03); engOsc2.frequency.setTargetAtTime(f * 1.01, t, 0.03);
+    engFilter.frequency.setTargetAtTime(900 + rpm * 2800, t, 0.06);
+    engGain.gain.setTargetAtTime(0.06 + rpm * 0.05, t, 0.08);
+    pulseLfo.frequency.setTargetAtTime(f * 0.5, t, 0.03); pd = 0.45;
+  } else if (voice === 'diesel') {
+    // vans, buses and heavy trucks: lower, slower-revving, with a diesel knock
+    const rpm = Math.min(1, Math.abs(v.speedF) / v.t.max), gear = Math.min(4, Math.floor(rpm * 5)), inGear = rpm * 5 - gear, bus = v.type === 'bus' ? 0.8 : 1;
+    const f = (30 + inGear * 34 + gear * 6 + (G.keys.KeyW ? 7 : 0)) * bus;
+    engOsc.frequency.setTargetAtTime(f, t, 0.08); engOsc2.frequency.setTargetAtTime(f * 0.5, t, 0.08);
+    engFilter.frequency.setTargetAtTime(230 + rpm * 900, t, 0.1);
+    engGain.gain.setTargetAtTime(0.1 + rpm * 0.05, t, 0.1);
+    pulseLfo.frequency.setTargetAtTime(f * 0.5, t, 0.08); pd = 0.5;
+  } else if (live) {
     const rpm = Math.abs(v.speedF) / v.t.max;
     const gear = Math.min(4, Math.floor(rpm * 5)), inGear = rpm * 5 - gear;
     const big = v.type === 'super' ? 0.8 : 1; // the V12 sits lower and louder
@@ -159,7 +214,9 @@ export function updateAudio(dt) {
     engFilter.frequency.setTargetAtTime(300 + rpm * 1400, t, 0.1);
     engGain.gain.setTargetAtTime((0.09 + rpm * 0.06) * (v.type === 'super' ? 1.35 : 1), t, 0.1);
   } else engGain.gain.setTargetAtTime(0, t, 0.1);
-  if (!(v && !v.dead && v.kind === 'heli')) chopLevel.gain.setTargetAtTime(0, t, 0.3);
+  if (voice !== 'heli') chopLevel.gain.setTargetAtTime(0, t, 0.3);
+  pulseDepth.gain.setTargetAtTime(pd, t, 0.1); whineGain.gain.setTargetAtTime(wh, t, 0.2); servoGain.gain.setTargetAtTime(srv, t, 0.06);
+  clatLevel.gain.setTargetAtTime(cl, t, 0.12); roarGain.gain.setTargetAtTime(ro, t, 0.3);
   // siren if any police car with siren near
   let near = 1e9;
   if (G.wanted > 0) for (const c of G.vehicles) if (c.type === 'police' && c.siren && !c.dead) {
