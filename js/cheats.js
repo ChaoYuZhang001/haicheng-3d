@@ -201,7 +201,7 @@ G.cheat = (code) => {
 let buf = '';
 export const plugin = {
   name: 'cheats',
-  init() { bindCam(); const q = /[?&]cheat=([A-Za-z,]+)/.exec(location.search); if (q) setTimeout(() => q[1].split(',').forEach((c) => G.cheat(c)), 1500); },
+  init() { bindCam(); const q = /[?&]cheat=([A-Za-z,]+)/.exec(location.search); if (q) { const t = setInterval(() => { if (!G.started || G.cutscene || G.cine) return; clearInterval(t); setTimeout(() => q[1].split(',').forEach((c) => G.cheat(c)), 1500); }, 500); } }, // waits for the menu and the opening to finish
   key(code) {
     if (code.startsWith('Key')) {
       buf = (buf + code.slice(3)).slice(-12);
