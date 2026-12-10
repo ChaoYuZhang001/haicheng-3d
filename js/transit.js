@@ -150,8 +150,8 @@ function buildCarriage(scene) {
   // line map above the windows
   const c = document.createElement('canvas'); c.width = 1024; c.height = 64; lineCtx = c.getContext('2d');
   lineTex = new THREE.CanvasTexture(c); lineTex.colorSpace = THREE.SRGBColorSpace;
-  add(new THREE.PlaneGeometry(9, 0.3), new THREE.MeshBasicMaterial({ map: lineTex }), -W / 2 + 0.06, 1.95, 0).rotation.y = Math.PI / 2;
-  add(new THREE.PlaneGeometry(9, 0.3), new THREE.MeshBasicMaterial({ map: lineTex }), W / 2 - 0.06, 1.95, 0).rotation.y = -Math.PI / 2;
+  add(new THREE.PlaneGeometry(9, 0.3), new THREE.MeshBasicMaterial({ map: lineTex, color: 0x8a8a8a }), -W / 2 + 0.06, 1.95, 0).rotation.y = Math.PI / 2;
+  add(new THREE.PlaneGeometry(9, 0.3), new THREE.MeshBasicMaterial({ map: lineTex, color: 0x8a8a8a }), W / 2 - 0.06, 1.95, 0).rotation.y = -Math.PI / 2;
   // tunnel: dark box, plus wall lights and ribs that slide past
   add(new THREE.BoxGeometry(7.5, 5.5, 260), new THREE.MeshBasicMaterial({ color: 0x121417, side: THREE.BackSide }), 0, 1.8, 0);
   for (const sx of [-1, 1]) add(new THREE.BoxGeometry(0.15, 0.3, 260), B(0x24272b), sx * 3.5, 0.6, 0);
@@ -346,7 +346,7 @@ function stopShow() {
 }
 function updateShow(dt) {
   const slot = Math.floor(G.clock * 2);
-  if (slot !== show.slot) { if (show.slot >= 0 && G.night > 0.55 && G.time - show.t0 > 5) startShow(); show.slot = slot; } // t0: not in the first seconds, while the clock settles
+  if (slot !== show.slot) { if ((slot - show.slot + 48) % 48 === 1 && G.night > 0.55 && G.time - show.t0 > 5) startShow(); show.slot = slot; } // only when time ticks into the next :00/:30 (not on clock jumps), not while the clock settles after boot
   if (!show.on) return;
   const t = (show.t += dt);
   if (t >= 60) { stopShow(); return; }
@@ -407,6 +407,7 @@ function musicStop() {
   m.g.gain.setTargetAtTime(0, ctx.currentTime, 0.4); setTimeout(() => m.g.disconnect(), 2500);
 }
 G.lightShow = (on = true) => (on ? startShow() : stopShow());
+G.lightShowOn = () => show.on;
 
 // ================================================================ station menu
 let menu = null, ride = null;
