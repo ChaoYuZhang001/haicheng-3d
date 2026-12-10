@@ -14,6 +14,7 @@ import { initMissions, updateMissions, onPlayerDied, GIVERS, MISSION_TITLES, ref
 import { initHud, updateHud } from './hud.js';
 import { initAudio, updateAudio, nextStation, sfx } from './audio.js';
 import { headMat, tailMat } from './vehicles.js';
+import { initSignals, updateSignals, initBeams, updateBeams, initWeather, updateWeather, playIntro } from './extras.js';
 
 const $ = (id) => document.getElementById(id);
 const status = (t) => { $('loadtxt').textContent = t; };
@@ -45,6 +46,7 @@ async function boot() {
   finalizeCity(scene); makeSigns(scene);
   status('正在布置天空与黄浦江…'); await tick();
   initEnv(scene, renderer, q); initFx(scene);
+  initSignals(scene); initBeams(scene); initWeather(scene);
 
   // composer with bloom
   const composer = new EffectComposer(renderer);
@@ -90,7 +92,7 @@ async function boot() {
 }
 
 // ------------------------------------------------------------ input
-const canvasLock = () => document.body.requestPointerLock?.();
+const canvasLock = () => { try { const r = document.body.requestPointerLock?.(); r?.catch?.(() => {}); } catch (e) { /* embedded frames may refuse */ } };
 addEventListener('keydown', (e) => {
   if (e.code === 'Tab') e.preventDefault();
   if (!G.started) return;
@@ -133,9 +135,10 @@ function startGame(fresh) {
   }
   G.heroName = $('heroName').value.trim() || '陈龙';
   G.settings.quality = +$('quality').value;
-  $('menu').style.display = 'none'; $('hud').style.display = 'block';
+  $('menu').style.display = 'none';
   G.started = true; G.paused = false; canvasLock();
-  G.banner(fresh || G.progress === 0 ? '海城风云' : '欢迎回来', `${G.heroName} · 走进黄色光圈开始任务`, '#ffd23b');
+  const go = () => { $('hud').style.display = 'block'; G.banner(fresh || G.progress === 0 ? '海城风云' : '欢迎回来', `${G.heroName} · 走进黄色光圈开始任务`, '#ffd23b'); };
+  if (fresh) { $('hud').style.display = 'none'; playIntro(go); } else go();
   G.save();
 }
 $('btnNew').onclick = () => startGame(true);
@@ -180,9 +183,27 @@ if (isMobile) {
   bind('tMap', () => { G.showMap = !G.showMap; $('bigmap').style.display = G.showMap ? 'block' : 'none'; });
 }
 
+// ------------------------------------------------------------ explosions hurt everything nearby
+G.onExplosion = (pos, radius, src) => {
+  const blame = src && src.lastAttacker === G.player ? G.player : null;
+  for (const c of [...G.peds, G.player]) {
+    if (c.dead || c.vehicle) continue;
+    const d = c.pos.distanceTo(pos); if (d > radius) continue;
+    const dir = c.pos.clone().sub(pos).setY(0).normalize();
+    c.damage(110 * (1 - d / radius), blame, dir); c.vel.addScaledVector(dir, 9 * (1 - d / radius)); c.vy = 5 * (1 - d / radius);
+  }
+  if (G.player.vehicle && G.player.vehicle !== src) { const d = G.player.vehicle.pos.distanceTo(pos); if (d < radius) G.player.vehicle.damage(500 * (1 - d / radius), blame); }
+  for (const v of G.vehicles) {
+    if (v === src || v.dead || v === G.player.vehicle) continue;
+    const d = v.pos.distanceTo(pos); if (d < radius) { v.damage(700 * (1 - d / radius), blame); v.lastAttacker = blame; v.vy = 4 * (1 - d / radius); }
+  }
+};
+
 // ------------------------------------------------------------ death / respawn
 G.onPlayerDeath = () => {
   onPlayerDied();
+  const P0 = G.player;
+  if (P0.vehicle) { const v = P0.vehicle; v.driver = null; v.mode = 'free'; P0.vehicle = null; P0.pos.copy(v.pos).add(new P0.pos.constructor(-Math.cos(v.heading) * 1.8, 0, Math.sin(v.heading) * 1.8)); P0.mesh.visible = true; }
   const fee = Math.min(G.money, 300 + G.wanted * 200);
   setTimeout(() => {
     $('wasted').style.opacity = 1;
@@ -220,9 +241,11 @@ function step(dt) {
     updatePopulation(h);
   }
   updatePickups(dt, P); updateMissions(dt); updateFx(dt);
-  if (G.debugCam) { G.camera.position.copy(G.debugCam.p); G.camera.lookAt(G.debugCam.t); G.camera.fov = G.debugCam.fov || 60; G.camera.updateProjectionMatrix(); }
+  if (G.cine) G.cine(dt);
+  else if (G.debugCam) { G.camera.position.copy(G.debugCam.p); G.camera.lookAt(G.debugCam.t); G.camera.fov = G.debugCam.fov || 60; G.camera.updateProjectionMatrix(); }
   else P.updateCamera(dt);
-  updateEnv(dt, G.debugCam ? G.debugCam.t : P.vehicle ? P.vehicle.pos : P.pos);
+  const focus = G.debugCam ? G.debugCam.t : P.vehicle ? P.vehicle.pos : P.pos;
+  updateEnv(dt, focus); updateWeather(dt, focus); updateSignals(dt); updateBeams();
   headMat.emissiveIntensity = 0.3 + G.night * 3; tailMat.emissiveIntensity = 0.3 + G.night * 1.8;
   if (G.bloom) G.bloom.strength = 0.25 + G.night * 0.7;
   updateHud(dt); updateAudio(dt);

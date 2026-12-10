@@ -72,7 +72,7 @@ export class Player extends Character {
       const dir = this.aimDir();
       if (w.melee) { this.heading = this.aiming ? this.yaw : this.heading; }
       const o = this.pos.clone().add(new THREE.Vector3(Math.sin(this.heading) * 0.55, 1.45, Math.cos(this.heading) * 0.55));
-      if (this.fire(dir, o) && !w.auto) M.down = w.melee ? false : M.down && false;
+      if (this.fire(dir, o) && !w.auto) M.down = false;
     }
     this.sync(dt);
     if (len && this.onGround) { this.stepT = (this.stepT || 0) + dt * speed; if (this.stepT > 2.2) { this.stepT = 0; sfx('step'); } }

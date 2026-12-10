@@ -28,6 +28,9 @@ button.sec { background: rgba(255,255,255,0.1); box-shadow: none; border: 1px so
 .note { color: #777; font-size: 11.5px; }
 #continueInfo { color: #ffd23b; font-size: 13px; min-height: 16px; }
 
+#cine { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: flex-end; padding-bottom: 12vh; pointer-events: none; z-index: 20; border-top: 10vh solid #000; border-bottom: 10vh solid #000; }
+#cine span { font-size: 44px; font-weight: 900; letter-spacing: 10px; text-shadow: 0 4px 20px #000; transition: opacity 0.8s; }
+#cine small { color: #aaa; margin-top: 10px; }
 #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; text-shadow: 0 2px 4px rgba(0,0,0,0.85); }
 #topright { position: absolute; top: 18px; right: 24px; text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
 #clock { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }

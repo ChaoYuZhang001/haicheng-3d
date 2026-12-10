@@ -44,6 +44,10 @@ const say = (who, text, t = 4.5) => G.subtitle?.(hero(who), hero(text), t);
 const objective = (t) => G.objective?.(t);
 function dist(a, x, z) { return Math.hypot(a.x - x, a.z - z); }
 const P = () => G.player;
+// game-time timers (pause-safe, cleared when a mission ends)
+let timers = [];
+function later(fn, ms) { timers.push({ t: ms / 1000, fn }); }
+function clearTimers() { timers = []; }
 const PP = () => (P().vehicle ? P().vehicle.pos : P().pos);
 
 function spawnCar(type, x, z, heading, color) { const v = new Vehicle(type, color, x, z, heading); v.keep = true; v.sync(); return v; }
@@ -63,8 +67,8 @@ const MISSIONS = [
     { start(m) {
       m.granny = npc(-306, -36, { skin: 0xe0b896, hair: 0x9a9a9a, top: 0x6b2e2e, bottom: 0x2a2a2a, female: true }, Math.PI);
       say('李阿婆', '阿龙，你总算回来了！三年没见，瘦了。', 4);
-      setTimeout(() => say('李阿婆', '黑虎帮的人天天来面馆收保护费，这次又抢了我的收银箱，往外滩那边跑了。', 5), 4200);
-      setTimeout(() => say('陈龙', '阿婆放心，我去拿回来。', 3), 9400);
+      later(() => say('李阿婆', '黑虎帮的人天天来面馆收保护费，这次又抢了我的收银箱，往外滩那边跑了。', 5), 4200);
+      later(() => say('陈龙', '阿婆放心，我去拿回来。', 3), 9400);
       m.car = spawnCar('sedan', -330, -60, 0, 0x2b2f36); m.blip = blipAt(m.car.pos.x, m.car.pos.z, '#3ba7ff');
       objective('坐上门口的<b>车</b>（按 <kbd>F</kbd> 上车）');
     }, update(m) { m.blip = blipAt(m.car.pos.x, m.car.pos.z, '#3ba7ff'); return P().vehicle === m.car; } },
@@ -102,8 +106,8 @@ const MISSIONS = [
     { start(m) {
       m.boss = npc(-114, -246, { skin: 0xdcb08a, hair: 0x333333, top: 0xeeeeee, jacket: 0x1b1b1b, bottom: 0x1b1b1b, glasses: true }, -Math.PI / 2);
       say('周老板', '陈家的孩子？长得真像你爸。', 3.5);
-      setTimeout(() => say('周老板', '黑虎帮今晚在北边的旧仓库交易军火。我需要有人去搅局。', 5), 3600);
-      setTimeout(() => say('周老板', '后面箱子里有家伙，拿上。', 3), 8800);
+      later(() => say('周老板', '黑虎帮今晚在北边的旧仓库交易军火。我需要有人去搅局。', 5), 3600);
+      later(() => say('周老板', '后面箱子里有家伙，拿上。', 3), 8800);
       m.gun = addPickup('pistol', -114, CURB, -256, 60); m.gun2 = addPickup('armor', -114, CURB, -260);
       objective('拿起<b>手枪</b>和<b>防弹衣</b>');
     }, update(m) { m.blip = blipAt(-114, -256, '#ffd23b'); return !m.gun.active; } },
@@ -137,7 +141,7 @@ const MISSIONS = [
     { start(m) {
       m.lin = npc(113, -186, { skin: 0xf0d0b0, hair: 0x111111, top: 0xb33a3a, bottom: 0x111111, female: true, skirt: true }, Math.PI / 2);
       say('林静', '你就是陈龙？我叫林静，是记者。我在查黑虎帮背后的人。', 5);
-      setTimeout(() => say('林静', '想要我的情报，先证明你够快。那辆跑车，环陆家嘴跑一圈，90 秒内。', 5.5), 5200);
+      later(() => say('林静', '想要我的情报，先证明你够快。那辆跑车，环陆家嘴跑一圈，90 秒内。', 5.5), 5200);
       m.car = spawnCar('sports', 110, -200, Math.PI, 0xff6a00);
       objective('坐上<b>跑车</b>');
     }, update(m) { m.blip = blipAt(m.car.pos.x, m.car.pos.z, '#3ba7ff'); return P().vehicle === m.car; } },
@@ -156,14 +160,14 @@ const MISSIONS = [
       }
       objective(`通过<b>检查点</b> ${m.ci}/${m.cps.length}`);
     } },
-    { start(m) { say('林静(电话)', '有点本事。黑虎帮的老大叫"虎哥"，可他背后还有人——华盛集团的赵董。', 5.5); setTimeout(() => say('林静(电话)', '去豫园找王师傅，他知道更多。', 3.5), 5800); m.endT = 9; }, update(m, dt) { return (m.endT -= dt) <= 0; } },
+    { start(m) { say('林静(电话)', '有点本事。黑虎帮的老大叫"虎哥"，可他背后还有人——华盛集团的赵董。', 5.5); later(() => say('林静(电话)', '去豫园找王师傅，他知道更多。', 3.5), 5800); m.endT = 9; }, update(m, dt) { return (m.endT -= dt) <= 0; } },
   ], cleanup(m) { m.lin?.remove(); if (m.mark) G.scene.remove(m.mark); G.timer = null; if (m.car) m.car.keep = false; } },
 
   { title: '第四章 · 豫园旧事', reward: 4000, giver: 3, stages: [
     { start(m) {
       m.wang = npc(-140, 316, { skin: 0xd2a17a, hair: 0x777777, top: 0x2d2d2d, bottom: 0x2d2d2d }, 0);
       say('王师傅', '你爸当年就是因为不肯给华盛集团让地，才被人害死的。', 5);
-      setTimeout(() => say('王师傅', '我有个证人，被他们关在老城厢。去把人救出来。', 4.5), 5200);
+      later(() => say('王师傅', '我有个证人，被他们关在老城厢。去把人救出来。', 4.5), 5200);
       m.cx = -265; m.cz = 385;
     }, update(m) { m.blip = blipAt(m.cx, m.cz, '#ff3b3b'); objective('前往<b>老城厢</b>救出证人'); return dist(PP(), m.cx, m.cz) < 60; } },
     { start(m) {
@@ -219,7 +223,7 @@ const MISSIONS = [
     } },
     { start(m) {
       say('陈龙', '……爸，第一笔账算清了。', 3);
-      setTimeout(() => say('林静(电话)', '赵董坐车往世纪公园方向跑了！他的保镖车队在保护他。', 4.5), 3200);
+      later(() => say('林静(电话)', '赵董坐车往世纪公园方向跑了！他的保镖车队在保护他。', 4.5), 3200);
       m.endT = 7;
     }, update(m, dt) { return (m.endT -= dt) <= 0; } },
   ], cleanup(m) { m.enemies?.forEach((e) => (e.keep = false)); if (m.boss) m.boss.keep = false; } },
@@ -273,7 +277,7 @@ const MISSIONS = [
     { start(m) {
       G.setWanted(0);
       say('林静(电话)', '结束了，陈龙。警方已经查封了华盛集团。', 4);
-      setTimeout(() => say('陈龙', '海城……还是那个海城。但从今天起，它属于每一个在这里讨生活的人。', 6), 4200);
+      later(() => say('陈龙', '海城……还是那个海城。但从今天起，它属于每一个在这里讨生活的人。', 6), 4200);
       m.endT = 10;
     }, update(m, dt) { return (m.endT -= dt) <= 0; } },
   ], cleanup(m) { m.convoy?.forEach((v) => { v.keep = false; v.locked = false; }); if (m.zhao) m.zhao.keep = false; if (m.car) m.car.keep = false; G.timer = null; } },
@@ -290,21 +294,24 @@ export function startMission(i) {
 }
 G.failMission = (why) => {
   const m = G.mission; if (!m) return false;
+  clearTimers();
   m.def.cleanup(m); G.mission = null; G.timer = null;
   sfx('fail'); G.banner?.('任务失败', why, '#ff4040'); objective(''); refreshGivers();
   return false;
 };
 function passMission() {
-  const m = G.mission; m.def.cleanup(m); G.mission = null;
+  const m = G.mission; m.def.cleanup(m); G.mission = null; clearTimers();
   G.money += m.def.reward; G.progress++; G.stats.missions++;
   sfx('mission'); G.banner?.('任务完成', `+¥${m.def.reward}`, '#ffd23b'); objective('');
   refreshGivers();
-  if (G.progress >= MISSIONS.length) setTimeout(() => G.banner?.('海城风云 · 完', '感谢游玩！城市仍可自由探索', '#ffd23b'), 4000);
-  else setTimeout(() => G.toast?.(`新任务：${GIVERS[G.progress].name}（地图黄色 M）`), 3500);
+  if (G.progress >= MISSIONS.length) later(() => G.banner?.('海城风云 · 完', '感谢游玩！城市仍可自由探索', '#ffd23b'), 4000);
+  else { const next = GIVERS[G.progress]; later(() => next && G.toast?.(`新任务：${next.name}（地图黄色 M）`), 3500); }
   G.save?.();
 }
 
 export function updateMissions(dt) {
+  for (const t of timers) if ((t.t -= dt) <= 0 && !t.done) { t.done = true; t.fn(); }
+  timers = timers.filter((t) => !t.done);
   giverMarks.forEach((g) => g.children[0] && (g.children[0].material.opacity = 0.25 + Math.sin(G.time * 4) * 0.1));
   if (!G.mission) {
     const gv = GIVERS[G.progress];

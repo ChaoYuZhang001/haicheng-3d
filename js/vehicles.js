@@ -201,6 +201,7 @@ export class Vehicle {
   damage(n, src) {
     if (this.dead) return;
     this.health -= n;
+    if (src === G.player) this.lastAttacker = G.player;
     if (src && src !== 'crash' && this.ai && this.mode === 'traffic') this.panic();
     if (this.health <= 0 && !this.burning) { this.burning = true; this.fireT = this.sinking ? 0.1 : 4; }
   }

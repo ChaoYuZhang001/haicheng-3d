@@ -38,6 +38,7 @@ export class Character {
     const p = this.pos, ox = p.x, oz = p.z;
     p.x += this.vel.x * dt; p.z += this.vel.z * dt;
     collideCircle(p, this.radius, p.y);
+    this.collideVehicles(dt);
     // step up curbs
     let gy = groundY(p.x, p.z);
     this.swimming = Math.abs(p.x) < RIVER && gy <= WATER_Y + 0.01 && p.y < WATER_Y + 0.5;
@@ -48,6 +49,30 @@ export class Character {
     if (p.y < gy) { p.y = gy; this.vy = 0; }
     this.speed = Math.hypot(this.vel.x, this.vel.z);
     this.realSpeed = dt > 0 ? Math.hypot(p.x - ox, p.z - oz) / dt : 0;
+  }
+  collideVehicles(dt) {
+    const p = this.pos;
+    for (const v of G.vehicles) {
+      const dx = p.x - v.pos.x, dz = p.z - v.pos.z;
+      if (dx * dx + dz * dz > 49 || p.y > v.pos.y + v.t.H) continue;
+      const c = Math.cos(v.heading), s = Math.sin(v.heading);
+      const lx = dx * c - dz * s, lz = dx * s + dz * c; // vehicle local (x right, z forward)
+      const hw = v.t.W / 2 + this.radius, hl = v.t.L / 2 + this.radius;
+      if (Math.abs(lx) >= hw || Math.abs(lz) >= hl) continue;
+      const ox = hw - Math.abs(lx), oz = hl - Math.abs(lz);
+      let nlx = 0, nlz = 0;
+      if (ox < oz) nlx = Math.sign(lx) * ox; else nlz = Math.sign(lz) * oz;
+      // back to world
+      p.x += nlx * c + nlz * s; p.z += -nlx * s + nlz * c;
+      const sp = v.speed;
+      if (sp > 5 && v.driver !== this && !(this === G.player && v === G.player.vehicle) && G.time - (this.carHitT || -9) > 0.6) {
+        this.carHitT = G.time;
+        const from = v.driver === G.player ? G.player : null;
+        this.damage(sp * (this === G.player ? 2.2 : 6), from, v.vel.clone().normalize());
+        this.vel.copy(v.vel).multiplyScalar(0.7); this.vy = Math.min(6, sp * 0.25);
+        sfx('punch', 0.8, p);
+      }
+    }
   }
   // move with simple obstacle detour (used by AI)
   nav(dx, dz, speed, dt) {
@@ -199,8 +224,8 @@ export class Ped extends Character {
     this.aggressive = opts.aggressive ?? Math.random() < 0.12; this.target = null;
     this.walkSpeed = 1.2 + Math.random() * 0.5;
     this.onDamage = (n, from) => {
-      if (from === G.player) {
-        if (this.role === 'civ' || this.role === 'gang') G.crime?.(this.role === 'cop' ? 2 : 1, 'assault');
+      if (from === G.player && !this.missionEnemy) {
+        if (this.role === 'civ' || this.role === 'gang') G.crime?.(1, 'assault');
         if (this.role === 'cop') G.crime?.(2, 'cop');
       }
       if (this.role === 'cop' || this.role === 'gang' || this.aggressive) { this.mood = 'fight'; this.target = from; }
@@ -208,7 +233,7 @@ export class Ped extends Character {
     };
     this.onDeath = (from) => {
       if (from === G.player) {
-        G.crime?.(this.role === 'cop' ? 3 : 2, 'murder');
+        if (!this.missionEnemy) G.crime?.(this.role === 'cop' ? 3 : 2, 'murder');
         G.stats.kills++;
       }
       if (Math.random() < 0.7 && this.role !== 'mission') addPickup('cash', this.pos.x + 0.5, this.pos.y, this.pos.z, 10 + ((Math.random() * 60) | 0));
@@ -219,9 +244,10 @@ export class Ped extends Character {
   say(txt) { if (this.pos.distanceTo(G.player.pos) < 25) G.bubble?.(this, txt); }
   think(dt) {
     if (this.dead) { this.deadT += dt; return; }
+    this.tickWeapon(dt);
     if (this.vehicle) return;
     const P = G.player, pp = P.vehicle ? P.vehicle.pos : P.pos;
-    this.tickWeapon(dt); this.aiming = false;
+    this.aiming = false;
     // react to gunshots / player with gun aimed
     if (this.mood === 'walk' && G.noise > 0 && this.pos.distanceTo(pp) < 45 && this.role === 'civ') { this.mood = 'flee'; this.fleeFrom = P; if (Math.random() < 0.3) this.say(rpick(SPEECH)); }
     if (this.role === 'cop' && G.wanted > 0 && this.mood !== 'fight') { this.mood = 'fight'; this.target = P; }
