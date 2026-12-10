@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { G, clamp, smooth } from './state.js';
+import { lampHeads } from './env.js';
 import { roofs, bld, blocks, blockAt, signs, instances, groundY, roofAt, addBox, M, CURB, RESERVED } from './world.js';
 
 // ------------------------------------------------------------ local hash (build time must not touch rand())
@@ -462,9 +463,10 @@ function initStreaks(scene) {
   scene.add(streak);
   // lamp heads hang 1.5 m out over the road from the pole
   const L = instances.lamp; lampFoot = new Float32Array(L.length * 3); lampGrid = new Map();
-  L.forEach(([x, z, r], i) => {
-    const fx = x + Math.sin(r) * 1.5, fz = z + Math.cos(r) * 1.5;
-    lampFoot[i * 3] = fx; lampFoot[i * 3 + 1] = groundY(fx, fz) + 0.03; lampFoot[i * 3 + 2] = fz;
+  const LH = lampHeads(); // same head positions as env.js light pools (misfacing lamps turned toward the road)
+  L.forEach((_, i) => {
+    const fx = LH.pos[i * 3], fz = LH.pos[i * 3 + 2];
+    lampFoot[i * 3] = fx; lampFoot[i * 3 + 1] = LH.pos[i * 3 + 1] + 0.03; lampFoot[i * 3 + 2] = fz;
     const k = skey(Math.floor(fx / SC) + 2048, Math.floor(fz / SC) + 2048); if (!lampGrid.has(k)) lampGrid.set(k, []); lampGrid.get(k).push(i);
   });
   // neon signs: below the sign, 1 m out from the wall
