@@ -68,7 +68,8 @@ export class Player extends Character {
 
     // on-foot movement relative to camera yaw
     let ix = 0, iz = 0;
-    if (K.KeyW) iz += 1; if (K.KeyS) iz -= 1; if (K.KeyA) ix += 1; if (K.KeyD) ix -= 1;
+    if (G.padMove) { ix = G.padMove.x; iz = G.padMove.z; } // analog stick (ux.js)
+    else { if (K.KeyW) iz += 1; if (K.KeyS) iz -= 1; if (K.KeyA) ix += 1; if (K.KeyD) ix -= 1; }
     const len = Math.hypot(ix, iz);
     const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
     if (K.KeyC) { K.KeyC = false; this.crouch = !this.crouch; }
@@ -77,7 +78,7 @@ export class Player extends Character {
     this.stamina = clamp(this.stamina + (sprint && len ? -0.12 : 0.2) * dt, 0, 1);
     this.aiming = M.right || (M.down && this.weapon !== 'fist');
     this.scoped = this.weapon === 'sniper' && M.right && !this.swimming;
-    const speed = this.swimming ? 2.2 : this.crouch ? (this.aiming ? 1.6 : 2.1) : this.aiming ? 2.4 : sprint ? 7.5 : 4.2;
+    const speed = (this.swimming ? 2.2 : this.crouch ? (this.aiming ? 1.6 : 2.1) : this.aiming ? 2.4 : sprint ? 7.5 : 4.2) * (G.padMove ? clamp(len, 0.35, 1) : 1);
     if (len) {
       const dx = (fx * iz + fz * ix) / len, dz = (fz * iz - fx * ix) / len;
       this.move(dx, dz, speed, dt);
@@ -233,7 +234,8 @@ export class Player extends Character {
     cam.lookAt(this.camLook);
     if (G.shake > 0) { cam.position.x += (Math.random() - 0.5) * G.shake * 0.3; cam.position.y += (Math.random() - 0.5) * G.shake * 0.3; G.shake = Math.max(0, G.shake - dt * 2.5); }
     if (G.recoil > 0) { this.pitch -= G.recoil * 0.25; G.recoil *= Math.exp(-dt * 12); }
-    const fov = v ? 62 + Math.min(v.speed * 0.25, 14) : this.aiming ? (this.weapon === 'rifle' ? 42 : 50) : 62;
+    const F0 = G.settings?.fov || 62; // field of view from the settings menu
+    const fov = v ? F0 + Math.min(v.speed * 0.25, 14) : this.aiming ? (this.weapon === 'rifle' ? 42 : 50) * F0 / 62 : F0;
     cam.fov = lerp(cam.fov, fov, Math.min(1, dt * 5)); cam.updateProjectionMatrix();
   }
 }
