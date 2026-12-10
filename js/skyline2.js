@@ -1,2 +1,240 @@
-// placeholder: filled in by the skyline2 feature
-export const plugin = { name: 'skyline2' };
+// Lujiazui skyline: three supertalls plus the Pudong CBD blocks around them.
+import * as THREE from 'three';
+import { BLOCK_OVERRIDE, addBox, addCircle, bld, instances, CURB, onRoad } from './world.js';
+
+const Y = CURB;
+const mats = {};
+function mat(k, o) { return mats[k] || (mats[k] = Object.assign(new THREE.MeshStandardMaterial(o), { userData: { nightGlow: o.night || 0, dayGlow: o.day || 0 } })); }
+function winTex(rgb, lit) {
+  const c = document.createElement('canvas'); c.width = 64; c.height = 128; const g = c.getContext('2d');
+  g.fillStyle = rgb; g.fillRect(0, 0, 64, 128);
+  const e = document.createElement('canvas'); e.width = 64; e.height = 128; const ge = e.getContext('2d');
+  ge.fillStyle = '#000'; ge.fillRect(0, 0, 64, 128);
+  for (let r = 0; r < 8; r++) for (let col = 0; col < 4; col++) {
+    const on = ((r * 7 + col * 3 + lit) % 5) > 1;
+    g.fillStyle = on ? '#d7e4f2' : '#0c1218'; g.fillRect(3 + col * 16, 3 + r * 16, 11, 11);
+    if (on) { ge.fillStyle = 'rgba(255,236,190,0.95)'; ge.fillRect(3 + col * 16, 3 + r * 16, 11, 11); }
+  }
+  const map = new THREE.CanvasTexture(c), em = new THREE.CanvasTexture(e);
+  map.colorSpace = THREE.SRGBColorSpace; map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  em.wrapS = em.wrapT = THREE.RepeatWrapping;
+  return { map, emissiveMap: em };
+}
+function initMats() {
+  const glass = (col, night, tint, lit) => Object.assign({ color: col, roughness: 0.09, metalness: 0.82, envMapIntensity: 1.6, emissive: 0xfff3d0, emissiveIntensity: 0, night }, winTex(tint, lit));
+  mat('gA', glass(0xb7c9d8, 1.05, '#6d8498', 1)); mat('gB', glass(0x8fa9c4, 1.0, '#4d6278', 2)); mat('gC', glass(0xc5d4e2, 1.1, '#7e93a8', 3));
+  mat('steel', { color: 0xc9cfd6, roughness: 0.32, metalness: 0.85 });
+  mat('alum', { color: 0xdfe4ea, roughness: 0.4, metalness: 0.7 });
+  mat('dark', { color: 0x12161c, roughness: 0.4, metalness: 0.5, emissive: 0x1c4cff, night: 1.4 });
+  mat('crown', { color: 0xe8eef6, roughness: 0.2, metalness: 0.6, emissive: 0xfff6d8, night: 2.4 });
+  mat('water', { color: 0x1d4a55, roughness: 0.05, metalness: 0.4, emissive: 0x0a2030, night: 0.4 });
+  mat('ledA', { color: 0x0a0d14, roughness: 0.3, emissive: 0xffffff, night: 1, day: 0.5 });
+  mat('ledB', { color: 0x0a0d14, roughness: 0.3, emissive: 0xffffff, night: 1, day: 0.5 });
+  mat('ledC', { color: 0x0a0d14, roughness: 0.3, emissive: 0xffffff, night: 1, day: 0.5 });
+  mat('path', { color: 0xb9b4a6, roughness: 0.9 });
+}
+const G_ = {};
+function geo(k) { return G_[k] || (G_[k] = []); }
+function add(k, g, x, y, z, rx = 0, ry = 0, rz = 0) {
+  const o = g.clone();
+  if (rx || ry || rz) o.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)));
+  o.translate(x, y, z); geo(k).push(o);
+}
+function cyl(r0, r1, h, seg) { return new THREE.CylinderGeometry(r0, r1, h, seg); }
+function box(w, h, d) { return new THREE.BoxGeometry(w, h, d); }
+
+// ---- the twisting glass tower: rounded triangle, spiral notch, lit crown
+function twist(x, z, H) {
+  const g = new THREE.CylinderGeometry(1, 1, H, 72, 90, true);
+  const p = g.attributes.position, uv = g.attributes.uv;
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i) + H / 2, t = y / H, a = Math.atan2(p.getZ(i), p.getX(i));
+    const tw = t * Math.PI * 0.72;
+    const lobe = Math.cos(3 * (a - tw));
+    let r = 32 * (1 - 0.52 * t) * (0.84 + 0.16 * Math.max(-0.6, lobe));
+    const notch = Math.abs(Math.sin(1.5 * (a - tw)));
+    if (notch < 0.09) r *= 0.9 + notch; // one spiral seam per lobe
+    p.setXYZ(i, Math.cos(a) * r, y, Math.sin(a) * r);
+    uv.setXY(i, a / (Math.PI * 2) * 10, y / 12);
+  }
+  g.computeVertexNormals();
+  add('gA', g, x, Y + H / 2, z);
+  add('crown', cyl(3.2, 16, 14, 24), x, Y + H + 7, z);
+  add('crown', cyl(0.5, 1.6, 22, 8), x, Y + H + 25, z);
+  addCircle(x, z, 26, H + 40);
+  bld('plaza').top(x, z, 74, 74, Y + 0.02);
+  bld('stone').walls(x, z, 74, 74, Y, 6, [16, 14]); addBox(x - 37, x + 37, z - 37, z + 37, Y + 6);
+}
+
+// ---- tapering square tower with a see-through trapezoid opening at the top
+function opener(x, z, H) {
+  const W0 = 46, W1 = 10, D0 = 46, D1 = 40, N = 16, cut0 = 0.85, cut1 = 0.965;
+  let prev = 0;
+  for (let i = 0; i < N; i++) {
+    const t0 = i / N, t1 = (i + 1) / N, h = H / N;
+    const w = (t) => W0 + (W1 - W0) * t, d = (t) => D0 + (D1 - D0) * t;
+    const ww = (w(t0) + w(t1)) / 2, dd = (d(t0) + d(t1)) / 2, yy = Y + (t0 + t1) / 2 * H;
+    const gap = t0 >= cut0 && t1 <= cut1;
+    if (!gap) add('gC', box(ww, h + 0.2, dd), x, yy, z);
+    else { // two legs, the opening between them reads as the trapezoid aperture
+      const leg = ww * 0.30, inset = (ww - leg) / 2 * 0.5 + leg / 2;
+      add('gC', box(leg, h + 0.2, dd), x - ww / 2 + leg / 2, yy, z);
+      add('gC', box(leg, h + 0.2, dd), x + ww / 2 - leg / 2, yy, z);
+    }
+    prev = t1;
+  }
+  add('crown', box(W1 + 3, 4, D1 * 0.7), x, Y + H + 2, z);
+  addBox(x - W0 / 2, x + W0 / 2, z - D0 / 2, z + D0 / 2, H * cut0);
+  addCircle(x, z, 5, H + 6);
+  bld('plaza').top(x, z, 70, 70, Y + 0.02);
+  bld('stone').walls(x, z, 70, 70, Y, 8, [16, 14]); addBox(x - 35, x + 35, z - 35, z + 35, Y + 8);
+}
+
+// ---- pagoda tower: diminishing setbacks, metal fins, spire
+function pagoda(x, z, H) {
+  let y = Y, w = 40;
+  const steps = 13;
+  for (let k = 0; k < steps; k++) {
+    const h = (H * 0.8) * (k < 6 ? 1 : 0.72) / (6 + 7 * 0.72);
+    add('gB', box(w, h, w), x, y + h / 2, z);
+    add('alum', box(w + 3.2, 1.1, w + 3.2), x, y + h, z);
+    for (const s of [-1, 1]) {
+      add('steel', box(0.5, h * 0.92, w * 0.16), x + s * (w / 2 + 0.4), y + h * 0.5, z);
+      add('steel', box(w * 0.16, h * 0.92, 0.5), x, y + h * 0.5, z + s * (w / 2 + 0.4));
+    }
+    y += h; w *= k < 6 ? 0.97 : 0.9;
+  }
+  add('steel', new THREE.ConeGeometry(w * 0.85, 26, 4), x, y + 13, z);
+  add('steel', cyl(0.35, 0.9, 34, 6), x, y + 40, z);
+  addCircle(x, z, 16, y + 60);
+  bld('plaza').top(x, z, 64, 64, Y + 0.02);
+  bld('stone').walls(x, z, 64, 64, Y, 5, [16, 14]); addBox(x - 32, x + 32, z - 32, z + 32, Y + 5);
+}
+
+function slab(style, x, z, w, d, h) {
+  bld(style).walls(x, z, w, d, Y, h, [16, 14]); bld('roof').top(x, z, w, d, Y + h);
+  addBox(x - w / 2, x + w / 2, z - d / 2, z + d / 2, Y + h);
+}
+function tower2(style, x, z, w, d, h, podH) {
+  slab(style === 'glass' ? 'office' : 'stone', x, z, w, d, podH);
+  const tw = w * 0.62, td = d * 0.62;
+  bld(style).walls(x, z, tw, td, Y + podH, h - podH, [16, 14]);
+  bld('roof').top(x, z, tw, td, Y + h);
+  addBox(x - w / 2, x + w / 2, z - d / 2, z + d / 2, Y + h);
+}
+function podium(x, z, w, d, h) { slab('stone', x, z, w, d, h); }
+function trees(b, n, s = 1) {
+  let i = 0;
+  for (let k = 0; k < n * 4 && i < n; k++) {
+    const x = b.x0 + 4 + hash(b.cx, b.cz, k) * (b.w - 8);
+    const z = b.z0 + 4 + hash(b.cz, b.cx, k + 3) * (b.d - 8);
+    if (onRoad(x, z)) continue;
+    instances.tree.push([x, z, s * (0.8 + hash(k, b.cx, 1) * 0.6)]); i++;
+  }
+}
+function hash(a, b, c) { let n = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453; return n - Math.floor(n); }
+
+const LEDS = [];
+function screen(x, z, y, w, h, rot, key) {
+  const m = new THREE.Mesh(box(w, h, 0.4), mats[key]);
+  m.position.set(x, y, z); m.rotation.y = rot; m.userData.led = key;
+  LEDS.push(m); return m;
+}
+
+function parkBlock(b) {
+  bld('grass').top(b.cx, b.cz, b.w - 6, b.d - 6, Y + 0.03);
+  const lake = new THREE.Mesh(new THREE.CircleGeometry(16, 40), mats.water);
+  lake.rotation.x = -Math.PI / 2; lake.position.set(b.cx + 6, Y + 0.12, b.cz - 4);
+  bld('path').box(b.cx, b.cz, 3.2, b.d - 10, Y + 0.05, 0.06);
+  bld('path').box(b.cx, b.cz, b.w - 10, 3.2, Y + 0.05, 0.06);
+  addCircle(b.cx + 6, b.cz - 4, 16, 0.3);
+  trees(b, 26, 1.1);
+  return lake;
+}
+
+const LAKES = [];
+function preCity() {
+  initMats();
+  const plain = (fn) => (b) => { bld('plaza').top(b.cx, b.cz, b.w - 4, b.d - 4, Y + 0.01); fn(b); };
+  BLOCK_OVERRIDE.set('265,-275', plain((b) => twist(265, -275, 420)));
+  BLOCK_OVERRIDE.set('375,-165', plain((b) => opener(375, -165, 330)));
+  BLOCK_OVERRIDE.set('265,-165', plain((b) => pagoda(265, -165, 280)));
+  // twins sharing a podium
+  BLOCK_OVERRIDE.set('155,-275', plain(() => {
+    podium(155, -275, 74, 60, 12);
+    tower2('glass', 138, -275, 30, 44, 168, 12); tower2('glass2', 172, -275, 30, 44, 150, 12);
+  }));
+  // blue curtain wall
+  BLOCK_OVERRIDE.set('375,-275', plain(() => { podium(375, -275, 70, 70, 10); tower2('glass', 375, -275, 52, 40, 210, 10); }));
+  // riverside ring of tall towers, facing the Bund
+  BLOCK_OVERRIDE.set('155,-385', plain(() => {
+    podium(155, -385, 78, 50, 9);
+    tower2('glass2', 132, -392, 26, 34, 176, 9); tower2('glass', 178, -392, 26, 34, 198, 9);
+    slab('office', 155, -360, 60, 18, 34);
+  }));
+  BLOCK_OVERRIDE.set('265,-385', plain(() => { tower2('glass', 265, -392, 46, 40, 188, 11); slab('office', 265, -352, 50, 22, 28); }));
+  BLOCK_OVERRIDE.set('375,-385', plain(() => { tower2('glass2', 375, -390, 44, 42, 160, 10); slab('stone', 375, -350, 56, 20, 22); }));
+  // central green park with a lake
+  BLOCK_OVERRIDE.set('265,-55', (b) => { LAKES.push(parkBlock(b)); });
+  // mid-rise blocks filling the rest
+  BLOCK_OVERRIDE.set('155,-55', plain(() => { tower2('office', 140, -70, 40, 36, 96, 8); slab('stone', 176, -40, 30, 40, 40); trees({ x0: 120, x1: 200, z0: -90, z1: -20, cx: 155, cz: -55, w: 80, d: 70 }, 6); }));
+  BLOCK_OVERRIDE.set('375,-55', plain(() => { tower2('glass2', 375, -70, 42, 36, 120, 9); slab('office', 375, -34, 56, 22, 30); }));
+}
+function flush(scene) {
+  for (const k of Object.keys(G_)) {
+    let merged = null;
+    for (const g of G_[k]) merged = merged ? merge(merged, g) : g;
+    if (!merged) continue;
+    const m = new THREE.Mesh(merged, mats[k]); m.castShadow = true; m.receiveShadow = true; scene.add(m);
+  }
+}
+function merge(a, b) {
+  const n = a.attributes.position.count;
+  const pos = new Float32Array((n + b.attributes.position.count) * 3);
+  pos.set(a.attributes.position.array); pos.set(b.attributes.position.array, n * 3);
+  const uv = new Float32Array((n + b.attributes.position.count) * 2);
+  const au = a.getAttribute('uv'), bu = b.getAttribute('uv');
+  if (au) uv.set(au.array); if (bu) uv.set(bu.array, n * 2);
+  const ia = a.getIndex() ? a.getIndex().array : seq(n), ib = b.getIndex() ? b.getIndex().array : seq(b.attributes.position.count);
+  const idx = new Uint32Array(ia.length + ib.length); idx.set(ia); for (let i = 0; i < ib.length; i++) idx[ia.length + i] = ib[i] + n;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeVertexNormals();
+  return g;
+}
+function seq(n) { const a = new Uint32Array(n); for (let i = 0; i < n; i++) a[i] = i; return a; }
+
+const COLS = [0xff3355, 0x33e0ff, 0xffe14a, 0x7d5cff, 0x39e07a];
+function paint(matKey, t) {
+  const c = document.createElement('canvas'); c.width = 64; c.height = 128; const g = c.getContext('2d');
+  g.fillStyle = '#07090e'; g.fillRect(0, 0, 64, 128);
+  const phase = (matKey.charCodeAt(3) - 65) * 1.7;
+  for (let col = 0; col < 4; col++) {
+    const y = ((t * 40 + phase * 30 + col * 17) % 150) - 22;
+    g.fillStyle = '#' + COLS[(col + ((t / 3) | 0)) % COLS.length].toString(16).padStart(6, '0');
+    g.globalAlpha = 0.9; g.fillRect(4 + col * 15, y, 12, 26);
+  }
+  g.globalAlpha = 1; g.fillStyle = '#ffffff'; g.font = 'bold 16px sans-serif'; g.fillText('海城', 6, 78);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  mats[matKey].map = tex; mats[matKey].emissiveMap = tex; mats[matKey].needsUpdate = true;
+}
+let acc = 0;
+function update(dt) {
+  acc += dt; if (acc < 0.5) return; acc = 0;
+  for (const k of ['ledA', 'ledB', 'ledC']) if (mats[k]) paint(k, performance.now() / 1000);
+}
+
+function build(scene) {
+  flush(scene);
+  for (const l of LAKES) scene.add(l);
+  const screens = [
+    screen(232, -275, 150, 16, 28, Math.PI / 2, 'ledA'),
+    screen(375, -144, 200, 14, 24, 0, 'ledB'),
+    screen(112, -385, 90, 22, 12, -Math.PI / 2, 'ledC'),
+  ];
+  void screens;
+  for (const k of ['ledA', 'ledB', 'ledC']) paint(k, 0);
+}
+
+export const plugin = { name: 'skyline2', preCity, build, update };
