@@ -14,6 +14,7 @@ import { Player } from './player.js';
 import { updatePopulation, spawnTraffic, spawnParked } from './spawn.js';
 import { initMissions, updateMissions, onPlayerDied, GIVERS, MISSION_TITLES, refreshGivers } from './missions.js';
 import { initHud, updateHud } from './hud.js';
+import { initSide, updateSide, sideKey, shopKey, resetSide } from './side.js';
 import { initAudio, updateAudio, nextStation, sfx, playScore, startMenuMusic, stopMenuMusic, menuMusicPlaying } from './audio.js';
 import { headMat, tailMat } from './vehicles.js';
 import { initSignals, updateSignals, initBeams, updateBeams, initWeather, updateWeather, playIntro } from './extras.js';
@@ -26,7 +27,7 @@ const tick = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 
 const saved = JSON.parse(localStorage.getItem('haicheng-save') || 'null');
 const isMobile = /Android|iPhone|iPad/i.test(navigator.userAgent);
 G.settings = { quality: saved?.quality ?? (isMobile ? 0 : 1), sens: saved?.sens ?? 1 };
-G.save = () => localStorage.setItem('haicheng-save', JSON.stringify({ progress: G.progress, money: G.money, quality: G.settings.quality, sens: G.settings.sens, inv: G.player.inv, ammo: G.player.ammo, clock: G.clock, name: $('heroName').value.trim() || '陈龙', played: G.started || !!saved?.played }));
+G.save = () => localStorage.setItem('haicheng-save', JSON.stringify({ progress: G.progress, money: G.money, quality: G.settings.quality, sens: G.settings.sens, inv: G.player.inv, ammo: G.player.ammo, clock: G.clock, side: G.sideSave, name: $('heroName').value.trim() || '陈龙', played: G.started || !!saved?.played }));
 
 async function boot() {
   const q = G.settings.quality;
@@ -76,7 +77,8 @@ async function boot() {
   const gv = GIVERS[Math.min(G.progress, GIVERS.length - 1)];
   G.player.pos.set(gv.x + 4, 0, gv.z + 4); G.player.pos.y = groundY(gv.x + 4, gv.z + 4);
 
-  initMissions(); initHud();
+  initMissions(); initHud(); initSide();
+  G.sideSave = saved?.side ?? null;
   // parked cars + world pickups
   spawnParked(-330, -92, 0, 'sports'); spawnParked(-100, -470, Math.PI, 'sedan'); spawnParked(100, -60, 0, 'suv');
   spawnParked(210, 120, Math.PI, 'police'); spawnParked(-540, 200, 0, 'sports'); spawnParked(430, 300, 0, 'van');
@@ -114,12 +116,14 @@ const canvasLock = () => { try { const r = document.body.requestPointerLock?.();
 addEventListener('keydown', (e) => {
   if (e.code === 'Tab') e.preventDefault();
   if (!G.started) return;
+  if (G.shopOpen && !G.paused && shopKey(e.code)) { e.preventDefault(); return; } // the gun-shop menu takes F, Esc and the number keys
   if (e.code === 'Escape' || e.code === 'KeyP') { togglePause(); return; }
   if (G.paused) return;
   G.keys[e.code] = true;
   if (e.code === 'KeyF' || e.code === 'Enter') G.player.tryEnter();
   if (e.code === 'KeyM') { G.showMap = !G.showMap; $('bigmap').style.display = G.showMap ? 'block' : 'none'; }
   if (e.code === 'KeyR') G.player.startReload();
+  if (e.code === 'KeyG') sideKey();
   if (e.code === 'KeyQ') G.player.cycle(-1);
   if (e.code === 'KeyE') G.player.cycle(1);
   if (e.code === 'KeyT' && G.player.vehicle) G.toast(`电台：${nextStation()}`);
@@ -129,7 +133,7 @@ addEventListener('keydown', (e) => {
 addEventListener('keyup', (e) => { G.keys[e.code] = false; });
 addEventListener('mousemove', (e) => { if (document.pointerLockElement && !G.paused) { G.mouse.dx += e.movementX; G.mouse.dy += e.movementY; } });
 addEventListener('mousedown', (e) => {
-  if (!G.started || G.paused) return;
+  if (!G.started || G.paused || G.shopOpen) return;
   if (!document.pointerLockElement) { canvasLock(); return; }
   if (e.button === 0) G.mouse.down = true; if (e.button === 2) G.mouse.right = true;
 });
@@ -182,7 +186,7 @@ function startGame(fresh, intro = fresh) {
     localStorage.removeItem('haicheng-save');
     G.progress = 0; G.money = 500; G.player.inv = ['fist']; G.player.ammo = {}; G.player.setWeapon('fist');
     const gv = GIVERS[0]; G.player.pos.set(gv.x + 4, groundY(gv.x + 4, gv.z + 4), gv.z + 4); G.clock = 17.2;
-    refreshGivers();
+    refreshGivers(); resetSide();
   }
   G.heroName = $('heroName').value.trim() || '陈龙';
   G.settings.quality = +$('quality').value;
@@ -208,7 +212,7 @@ if (isMobile) {
   let sid = null, sx = 0, sy = 0, lid = null, lx = 0, ly = 0;
   addEventListener('touchstart', (e) => {
     for (const t of e.changedTouches) {
-      if (t.target.closest('.tbtn') || t.target.closest('#menu') || t.target.closest('#pause')) continue;
+      if (t.target.closest('.tbtn') || t.target.closest('#menu') || t.target.closest('#pause') || t.target.closest('#shop')) continue;
       if (t.clientX < innerWidth / 2 && sid === null) { sid = t.identifier; sx = t.clientX; sy = t.clientY; stick.style.left = sx - 60 + 'px'; stick.style.top = sy - 60 + 'px'; stick.style.display = 'block'; }
       else if (lid === null) { lid = t.identifier; lx = t.clientX; ly = t.clientY; }
     }
@@ -233,6 +237,7 @@ if (isMobile) {
   bind('tEnter', () => G.player.tryEnter());
   bind('tJump', () => { G.keys.Space = true; }, () => { G.keys.Space = false; });
   bind('tWeapon', () => G.player.cycle(1));
+  bind('tSide', () => sideKey());
   bind('tMap', () => { G.showMap = !G.showMap; $('bigmap').style.display = G.showMap ? 'block' : 'none'; });
 }
 
@@ -293,7 +298,7 @@ function step(dt) {
     P.update(h);
     updatePopulation(h);
   }
-  updatePickups(dt, P); updateMissions(dt); updateFx(dt);
+  updatePickups(dt, P); updateMissions(dt); updateSide(dt); updateFx(dt);
   // steam rising from street-stall pots near the player
   if ((G.steamT = (G.steamT || 0) - dt) <= 0) { G.steamT = 0.25; const f = P.vehicle ? P.vehicle.pos : P.pos; for (const p of G_steam) if (Math.abs(p[0] - f.x) < 45 && Math.abs(p[2] - f.z) < 45) G.fx.emit({ x: p[0], y: p[1], z: p[2] }, { x: (Math.random() - 0.5) * 0.3, y: 0.7 + Math.random() * 0.4, z: (Math.random() - 0.5) * 0.3 }, [0.92, 0.92, 0.92], 0.22, 0.25, 2.2, { grow: 0.5, drag: 0.6 }); }
   if (G.cine) G.cine(dt);

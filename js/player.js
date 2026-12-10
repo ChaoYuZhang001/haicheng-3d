@@ -199,6 +199,7 @@ export class Player extends Character {
 }
 
 export function vehHit(a, b) {
+  if ((a.racer || b.racer) && a !== G.player.vehicle && b !== G.player.vehicle) return; // race rivals pass through traffic; they only collide with the player
   const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, d = Math.hypot(dx, dz);
   const R = Math.hypot(a.t.L, a.t.W) / 2 + Math.hypot(b.t.L, b.t.W) / 2;
   if (d > R || d < 0.01) return;

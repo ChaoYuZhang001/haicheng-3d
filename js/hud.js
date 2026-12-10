@@ -2,7 +2,9 @@
 import { G, clamp } from './state.js';
 import { XR, ZR, BRIDGES, isPedEdge, blocks, areaName, RIVER, parks } from './world.js';
 import { WEAPONS } from './actors.js';
-import { missionBlips, GIVERS } from './missions.js';
+import { missionBlips as storyBlips, GIVERS } from './missions.js';
+import { sideBlips } from './side.js';
+const missionBlips = () => [...storyBlips(), ...sideBlips()];
 import { radioName } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
@@ -87,6 +89,7 @@ export function updateHud(dt) {
     const gv = GIVERS[G.progress];
     if (!G.mission && gv && Math.hypot(P.pos.x - gv.x, P.pos.z - gv.z) < 12) prompt = `走进黄圈开始任务：<b>${gv.name}</b>`;
   } else if (P.vehicle && P.vehicle.speed > 12) prompt = '';
+  if (!prompt) prompt = G.sidePrompt || '';
   $('prompt').innerHTML = prompt; $('prompt').style.display = prompt ? 'block' : 'none';
 }
 
@@ -124,7 +127,7 @@ function drawRadar(f) {
   for (const b of blips) {
     let x = tx(b.x, b.z), y = ty(b.x, b.z); const dx = x - R, dy = y - R, d = Math.hypot(dx, dy);
     if (d > R - 9) { x = R + dx / d * (R - 9); y = R + dy / d * (R - 9); }
-    g.fillStyle = b.color; g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.arc(x, y, b.label ? 8 : 6, 0, 7); g.fill(); g.stroke();
+    g.fillStyle = b.color; g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.arc(x, y, b.label ? 8 : b.small ? 3.5 : 6, 0, 7); g.fill(); g.stroke();
     if (b.label) { g.fillStyle = '#000'; g.font = 'bold 11px sans-serif'; g.textAlign = 'center'; g.fillText(b.label, x, y + 4); }
   }
   if (G.wanted) for (const v of G.vehicles) if (v.type === 'police' && !v.dead) { g.fillStyle = Math.floor(G.time * 4) % 2 ? '#ff3030' : '#3060ff'; g.beginPath(); g.arc(tx(v.pos.x, v.pos.z), ty(v.pos.x, v.pos.z), 4, 0, 7); g.fill(); }
@@ -146,9 +149,9 @@ function drawBigMap(f) {
   g.fillStyle = 'rgba(8,10,14,0.92)'; g.fillRect(0, 0, W, H);
   g.drawImage(mapCanvas, ox, oy, S, S);
   const X = (x) => ox + (x + 800) * k, Y = (z) => oy + (z + 800) * k;
-  for (const b of missionBlips()) { g.fillStyle = b.color; g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.arc(X(b.x), Y(b.z), 9, 0, 7); g.fill(); g.stroke(); if (b.label) { g.fillStyle = '#000'; g.font = 'bold 12px sans-serif'; g.textAlign = 'center'; g.fillText('M', X(b.x), Y(b.z) + 4); } }
+  for (const b of missionBlips()) { g.fillStyle = b.color; g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.arc(X(b.x), Y(b.z), b.small ? 5 : 9, 0, 7); g.fill(); g.stroke(); if (b.label) { g.fillStyle = '#000'; g.font = 'bold 12px sans-serif'; g.textAlign = 'center'; g.fillText(b.label, X(b.x), Y(b.z) + 4); } }
   g.save(); g.translate(X(f.x), Y(f.z)); g.rotate(-(G.player.vehicle ? G.player.vehicle.heading : G.player.heading) + Math.PI);
   g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.beginPath(); g.moveTo(0, -11); g.lineTo(8, 9); g.lineTo(0, 4); g.lineTo(-8, 9); g.closePath(); g.fill(); g.stroke(); g.restore();
   g.fillStyle = '#fff'; g.font = 'bold 26px "PingFang SC",sans-serif'; g.textAlign = 'left'; g.fillText('海城地图', ox + 16, oy + 36);
-  g.font = '14px "PingFang SC",sans-serif'; g.fillStyle = '#ccc'; g.fillText('按 M 关闭 · 黄色 M = 任务 · 白色箭头 = 你', ox + 16, oy + 60);
+  g.font = '14px "PingFang SC",sans-serif'; g.fillStyle = '#ccc'; g.fillText('按 M 关闭 · 黄色 M = 任务 · 红色 枪 = 枪械店 · 紫色 赛 = 街头赛车 · 白色箭头 = 你', ox + 16, oy + 60);
 }

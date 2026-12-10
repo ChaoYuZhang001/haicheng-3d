@@ -72,7 +72,7 @@ export function sfx(name, vol = 1, pos = null) {
   if (pos && G.player) {
     const pp = G.player.vehicle ? G.player.vehicle.pos : G.player.pos;
     const d = Math.hypot(pos.x - pp.x, pos.z - pp.z); vol *= Math.max(0, 1 - d / 120);
-    if (vol < 0.02) return;
+    if (!(vol >= 0.02)) return; // also drops NaN from a bad position
   }
   switch (name) {
     case 'pistol': noise(0.25, 1800, 1, 0.9 * vol); tone(140, 0.12, 0.5 * vol, 'square', -90); break;
