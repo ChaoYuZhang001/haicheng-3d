@@ -45,14 +45,34 @@ function pickVoice(p) {
   if (own.length) return { v: own[p.slot % own.length], cross: false };
   return other.length ? { v: other[p.slot % other.length], cross: true } : { v: null, cross: false };
 }
-// ------------------------------------------------------------ text cleanup: markup, key hints, emoji, quote marks
+// ------------------------------------------------------------ text cleanup: markup, control hints, emoji, quote marks
+// Hints arrive in two forms: desktop (按 <kbd>F</kbd>, Shift, 鼠标左键 ...) and, on body.touch, hud tk() rewrites
+// (点「上车」键, 摇杆推到底 ...). Any clause that carries a hint is dropped whole, so neither form is ever read aloud.
+const KEYTOK = '(?:[A-Z](?:\\s*\\/\\s*[A-Z])*(?![A-Za-z])|Shift|Ctrl|Alt|Tab|Esc|Space|Enter|Back|L3|R3|RT|LT|RB|LB|空格|回车|退格|左键|右键|鼠标|滚轮|数字键|方向键)';
+const TOUCHBTN = '「(?:上车|重试任务|武器|换弹|蹲下|活动|地图|跳|Ⅱ|瞄准|射击)」';
+const HINT = new RegExp([
+  '\u0001', // a <kbd> key cap
+  '(?:长按|按住|按下|点按|点击|按|点)\\s*(?:' + KEYTOK + '|' + TOUCHBTN + '|摇杆)',
+  TOUCHBTN, '摇杆', '推到底', '鼠标', '滚轮', '左键', '右键', '空格键?', '方向键', '数字键',
+  '(?<![A-Za-z])(?:Shift|Ctrl|Esc|WASD|[WASDQE]\\s*\\/\\s*[WASDQE])(?![A-Za-z])', '(?<![A-Za-z])[A-Z]\\s*键',
+].join('|'));
+const KEYCAP = /<(kbd|b)>\s*([^<]{1,8}?)\s*<\/\1>/g, KEYB = new RegExp('^(?:' + KEYTOK + '|左摇杆|右摇杆|推到底)$');
+const SEP = /([，,。！!？?；;：:、·…—|｜]+|\s+·\s+)/; // clause boundaries ('/' and '.' stay inside a clause: W/S, 1.5)
+const PUN = '，,。！!？?；;：:、·…—~～|｜\\-\\s';
 export function clean(t) {
-  return String(t ?? '')
-    .replace(/<(kbd|b)>\s*([A-Za-z0-9]{1,6}|空格|左键|右键)\s*<\/\1>/g, '$2')
+  let s = String(t ?? '')
+    .replace(KEYCAP, (m, tag, k) => (tag === 'kbd' || KEYB.test(k) ? '\u0001' : k))
     .replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/&[a-z]+;/g, '')
-    .replace(/(点|按)?「(上车|重试任务|武器|换弹|蹲下|活动|地图|跳|Ⅱ|瞄准|射击)」键?/g, '') // touch key hints from hud tk()
-    .replace(/[\p{Extended_Pictographic}️‍]/gu, '')
-    .replace(/[「」『』《》【】]/g, '').replace(/\s+/g, ' ').trim();
+    .replace(/[\p{Extended_Pictographic}️‍]/gu, '');
+  const parts = s.split(SEP); // [clause, sep, clause, sep, ...]
+  s = parts.map((p, i) => (i % 2 === 0 && HINT.test(p) ? '' : p)).join('');
+  s = s.replace(/[「」『』《》【】]/g, '').replace(/\s+/g, ' ')
+    .replace(new RegExp('\\s*[' + PUN + ']*[' + PUN.replace('\\s', '') + '][' + PUN + ']*', 'g'), (r) => { // collapse a punctuation run to one mark
+      const m = r.replace(/\s/g, ''); if (/^(……|——|[？?][！!]|[！!][？?])$/.test(m)) return m; // real Chinese marks, not duplicates
+      return /[？?]/.test(m) ? '？' : /[！!]/.test(m) ? '！' : /。/.test(m) ? '。' : /…/.test(m) ? '……' : /—/.test(m) ? '——' : m[0] === ',' ? '，' : m[0];
+    })
+    .replace(new RegExp('^[' + PUN + ']+', 'g'), '').replace(/[，,、；;：:·|｜~～\-\s—]+$/, '').trim(); // keep a closing 。！？…… for intonation
+  return /[\p{L}\p{N}]/u.test(s) ? s : ''; // nothing meaningful left: speak nothing
 }
 const AMBIENT = (who) => who === '路人';
 
