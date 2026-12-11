@@ -84,7 +84,7 @@ Vehicle.prototype.sync = function () {
       // turret turns toward the camera's facing; the gun elevates with the pitch
       const want = P.yaw - this.heading;
       e.turret.rotation.y += angDiff(e.turret.rotation.y, want) * Math.min(1, (G.dt || 0.016) * 2.5);
-      e.gun.rotation.x = clamp((P.pitch - 0.2) * 0.8, -0.35, 0.12); // the driving camera rests at pitch 0.18: barrel level there, raise it by looking up
+      e.gun.rotation.x = clamp((P.pitch - 0.18) * 0.8, -0.35, 0.12); // the driving camera rests at pitch 0.18: barrel level there, raise it by looking up
       G.turretRate = Math.abs(e.turret.rotation.y - (this.turY ?? e.turret.rotation.y)) / (G.dt || 0.016); this.turY = e.turret.rotation.y; // drives the traverse servo sound
     }
     // recoil: the tube slams back 0.9 m and runs out again; the hull rocks back a little
@@ -118,7 +118,7 @@ function initGun(scene) {
   // aim ring: where the shell will land, drawn over everything so it reads at range
   ring = new THREE.Mesh(new THREE.RingGeometry(0.75, 1, 28), new THREE.MeshBasicMaterial({ color: 0xff7a2e, transparent: true, opacity: 0.85, depthTest: false, depthWrite: false, side: THREE.DoubleSide }));
   ring.renderOrder = 10; ring.visible = false; ring.frustumCulled = false; scene.add(ring);
-  G.tankShells = SHELLS; // read by the test harness
+  G.tankShells = SHELLS; G.tankScorch = scorch; // read by the test harness
 }
 function muzzleRay(v) {
   const e = v.model.extra; e.gun.updateWorldMatrix(true, false);
@@ -145,19 +145,21 @@ function tankFire(v) {
   sfx('shotgun', 1); sfx('explosion', 0.55); sfxTone(46, 0.7, 0.9, 'sine', -18); sfxNoise(0.9, 180, 0.7, 0.9);
   return true;
 }
-function shellHit(s, p, n, target) {
+function shellHit(s, p, n, target, air) {
   s.on = false; s.m.visible = false;
   const fx = G.fx, q = G.settings?.quality ?? 1, P = G.player, tank = P.vehicle?.type === 'tank' ? P.vehicle : null;
   fx.explosion(p, 1.6); fx.flash(p, 70, 0xff9a44, 0.35);
   // debris and dirt thrown up out of the crater
   for (let i = 0; i < (q ? 22 : 10); i++) { const a = i * 2.4, k = 4 + (i % 5) * 2; fx.emit(p, { x: n.nx * 6 + Math.cos(a) * k, y: 7 + (i % 4) * 3, z: n.nz * 6 + Math.sin(a) * k }, i % 3 ? [0.22, 0.19, 0.16] : [0.45, 0.4, 0.33], 1, 0.32 + (i % 3) * 0.12, 1.6, { grav: 22, drag: 0.3 }); }
   for (let i = 0; i < (q ? 10 : 5); i++) { const a = i * 0.63; fx.emit({ x: p.x, y: p.y + 0.3, z: p.z }, { x: Math.cos(a) * 9, y: 0.6, z: Math.sin(a) * 9 }, [0.5, 0.45, 0.38], 0.6, 2, 2.4, { drag: 1.8, grow: 2.5 }); }
-  // scorch mark on whatever it hit (ground or wall)
+  // scorch mark on whatever it hit (ground or wall); a shell that times out in the air leaves none
+  if (!air) {
   const i = scorchN++ % SCORCH, size = n.ny > 0.5 ? 6.5 : 3.5;
   _t.set(n.nx, n.ny, n.nz).normalize();
   _ob.position.set(p.x + _t.x * 0.03, p.y + _t.y * 0.03, p.z + _t.z * 0.03);
   _ob.quaternion.setFromUnitVectors(_up, _t); _ob.rotateZ(scorchN * 2.1); _ob.scale.setScalar(size); _ob.updateMatrix();
   scorch.setMatrixAt(i, _ob.matrix); scorch.count = Math.min(SCORCH, Math.max(scorch.count, i + 1)); scorch.instanceMatrix.needsUpdate = true;
+  }
   // splash damage (credited to the player), plus a heavy blow to whatever took the direct hit
   if (target && !target.dead) { const car = G.vehicles.includes(target); target.damage(car ? 650 : 200, P, car ? undefined : _t.set(target.pos.x - p.x, 0, target.pos.z - p.z).normalize()); }
   if (tank) { tank.lastAttacker = P; G.onExplosion?.(p, BLAST_R, tank); } else { BLAME.lastAttacker = P; G.onExplosion?.(p, BLAST_R, BLAME); }
@@ -182,7 +184,7 @@ function updateShells(dt) {
     if (best < step || s.life <= 0) {
       _o.copy(s.p).addScaledVector(_dir, best);
       if (target) { _n.nx = -_dir.x; _n.ny = 0.3; _n.nz = -_dir.z; }
-      shellHit(s, _o, _n, target); continue;
+      shellHit(s, _o, _n, target, !target && best >= step); continue;
     }
     s.p.addScaledVector(_dir, step);
     // glowing slug with a tracer tail, a trail of sparks and a thin smoke line
@@ -198,9 +200,10 @@ function updateAim(v, dt) {
   ringT = 0.1; muzzleRay(v);
   const p = _t.copy(_o), vel = _dir.multiplyScalar(SHELL_V), h = 0.35; let hit = -1;
   for (let k = 0; k < 7 && hit < 0; k++) {
+    vel.y -= SHELL_G * h * 0.5; // half the step's gravity before and half after: each chord ends exactly on the parabola
     const sp = vel.length(), L = sp * h; vel.divideScalar(sp);
     const d = raycastWorld(p, vel, L, _n);
-    if (d < L) { p.addScaledVector(vel, d); hit = k; } else { p.addScaledVector(vel, L); vel.multiplyScalar(sp); vel.y -= SHELL_G * h; }
+    if (d < L) { p.addScaledVector(vel, d); hit = k; } else { p.addScaledVector(vel, L); vel.multiplyScalar(sp); vel.y -= SHELL_G * h * 0.5; }
   }
   ringOn = hit >= 0; ring.visible = ringOn;
   if (!ringOn) return;
