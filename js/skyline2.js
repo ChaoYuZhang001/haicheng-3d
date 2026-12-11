@@ -7,17 +7,25 @@ const Y = CURB;
 const mats = {};
 function mat(k, o) { return mats[k] || (mats[k] = Object.assign(new THREE.MeshStandardMaterial(o), { userData: { nightGlow: o.night || 0, dayGlow: o.day || 0 } })); }
 function winTex(rgb, lit) {
-  const c = document.createElement('canvas'); c.width = 64; c.height = 128; const g = c.getContext('2d');
-  g.fillStyle = rgb; g.fillRect(0, 0, 64, 128);
-  const e = document.createElement('canvas'); e.width = 64; e.height = 128; const ge = e.getContext('2d');
-  ge.fillStyle = '#000'; ge.fillRect(0, 0, 64, 128);
+  // 4 window columns x 8 floors per tile. At 64 px wide each pane was 11 px, so a facade with dozens of tiles across it
+  // resolved to grey mush at the flyover distance; 256x512 keeps a pane at 44 px and the mullions readable.
+  const S = 256, c = document.createElement('canvas'); c.width = S; c.height = S * 2; const g = c.getContext('2d');
+  g.fillStyle = rgb; g.fillRect(0, 0, S, S * 2);
+  const e = document.createElement('canvas'); e.width = S; e.height = S * 2; const ge = e.getContext('2d');
+  ge.fillStyle = '#000'; ge.fillRect(0, 0, S, S * 2);
+  const cw = S / 4, ch = S * 2 / 8;
   for (let r = 0; r < 8; r++) for (let col = 0; col < 4; col++) {
     const on = ((r * 7 + col * 3 + lit) % 5) > 1;
-    g.fillStyle = on ? '#d7e4f2' : '#0c1218'; g.fillRect(3 + col * 16, 3 + r * 16, 11, 11);
-    if (on) { ge.fillStyle = 'rgba(255,236,190,0.95)'; ge.fillRect(3 + col * 16, 3 + r * 16, 11, 11); }
+    const x = col * cw + cw * 0.19, y = r * ch + ch * 0.19, ww = cw * 0.69, hh = ch * 0.69;
+    g.fillStyle = on ? '#d7e4f2' : '#0c1218'; g.fillRect(x, y, ww, hh);
+    // a mullion down the middle of each pane, and a sill under it, so the grid still reads when the tile is small
+    g.fillStyle = 'rgba(150,170,190,0.55)'; g.fillRect(x + ww / 2 - 1.5, y, 3, hh);
+    g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(x, y + hh, ww, 4);
+    if (on) { ge.fillStyle = 'rgba(255,236,190,0.95)'; ge.fillRect(x, y, ww, hh); }
   }
   const map = new THREE.CanvasTexture(c), em = new THREE.CanvasTexture(e);
   map.colorSpace = THREE.SRGBColorSpace; map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.anisotropy = 4;
   em.wrapS = em.wrapT = THREE.RepeatWrapping;
   return { map, emissiveMap: em };
 }
@@ -59,10 +67,17 @@ function twist(x, z, H) {
     const notch = Math.abs(Math.sin(1.5 * (a - tw)));
     if (notch < 0.09) r *= 0.9 + notch; // one spiral seam per lobe
     p.setXYZ(i, Math.cos(a) * r, y, Math.sin(a) * r);
-    uv.setXY(i, a / (Math.PI * 2) * 10, y / 12);
+    // 4 window columns per tile, so a tile should be ~12 m of perimeter, not 1/10 of the whole circle: at radius 32 m
+    // the old a/2pi*10 packed 200 m of facade into 10 tiles (3.2 m each) and the panes aliased into flat bands.
+    // 17 whole tiles around the ring (201 m / 17 = 11.8 m) so u meets itself at the a = +-pi seam; 16.75 would leave
+    // a hard vertical join in the window grid at the spiral notch.
+    uv.setXY(i, (a / (Math.PI * 2) + 0.5) * 17, y / 24);
   }
   g.computeVertexNormals();
-  add('gA', g, x, Y + H / 2, z);
+  // the loop already lifts every vertex to 0..H (y = getY + H/2), so the mesh is placed at Y only. Translating by
+  // Y + H/2 as well floated the whole shaft 210 m up: the tower's lower half was missing, and what you saw below it
+  // was sky showing between the neighbours (the "transparent" column in the aerial).
+  add('gA', g, x, Y, z);
   add('crown', cyl(3.2, 16, 14, 24), x, Y + H + 7, z);
   add('crown', cyl(0.5, 1.6, 22, 8), x, Y + H + 25, z);
   // colliders follow the taper: one circle per band (a single cylinder was wide at the top, narrow at the foot)
@@ -86,7 +101,11 @@ function opener(x, z, H) {
     const t0 = i / N, t1 = (i + 1) / N, h = H / N;
     const ww = (w(t0) + w(t1)) / 2, dd = (d(t0) + d(t1)) / 2, yy = Y + (t0 + t1) / 2 * H;
     if (t0 >= cut0 && t1 <= cut1) { ga = Math.min(ga, t0); gb = Math.max(gb, t1); continue; }
-    add('gC', box(ww, h + 0.2, dd), x, yy, z);
+    // One 64x128 window tile per 12 m x 12 m, like the city facades: a box segment stretched the single tile over
+    // its whole 20-30 m face, so the window rows smeared into horizontal bands instead of reading as windows.
+    const seg = box(ww, h + 0.2, dd), uv = seg.attributes.uv;
+    for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) * (ww / 12), uv.getY(k) * ((h + 0.2) / 24));
+    add('gC', seg, x, yy, z);
   }
   // aperture through the z faces: an inverted trapezoid, wide under the lintel and narrow at the sill.
   // Two legs whose inner faces slope outward going up (one box each, vertices moved).
@@ -130,7 +149,10 @@ function pagoda(x, z, H) {
   const steps = 13;
   for (let k = 0; k < steps; k++) {
     const h = (H * 0.8) * (k < 6 ? 1 : 0.72) / (6 + 7 * 0.72);
-    add('gB', box(w, h, w), x, y + h / 2, z);
+    // one 64x128 window tile per 12 m, like the other towers: the default box UV stretched a whole tile over a 40 m
+    // wide tier (~13 floors of windows in one band), which read as a flat tan slab instead of a glass facade.
+    const tier = box(w, h, w); { const uv = tier.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * (w / 12), uv.getY(i) * (h / 24)); }
+    add('gB', tier, x, y + h / 2, z);
     add('alum', box(w + 3.2, 1.1, w + 3.2), x, y + h, z);
     // each setback gets its own collider; one box at the base width left an invisible skirt for the top 6 tiers
     addBox(x - w / 2 - 0.4, x + w / 2 + 0.4, z - w / 2 - 0.4, z + w / 2 + 0.4, y + h, y - 0.5);

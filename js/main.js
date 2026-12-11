@@ -15,7 +15,7 @@ import { updatePopulation, spawnTraffic, spawnParked } from './spawn.js';
 import { initMissions, updateMissions, onPlayerDied, GIVERS, MISSION_TITLES, refreshGivers, retryMission } from './missions.js';
 import { buildStory, updateStory } from './story2.js';
 import { cutsceneKey } from './cutscene.js';
-import { collectSmall, updateCull, initPacing, shouldRender, adaptResolution, refit, fitWindow } from './perf.js';
+import { collectSmall, updateCull, initPacing, shouldRender, adaptResolution, refit, fitWindow, syncCanvas } from './perf.js';
 import { loadPlugins, callPlugins, savePlugins, loadPluginSaves } from './plugins.js';
 import { initHud, updateHud } from './hud.js';
 import { initSide, updateSide, sideKey, shopKey, resetSide } from './side.js';
@@ -110,7 +110,9 @@ async function boot() {
 
   // a display change (page zoom, the window dragged to a screen with another pixel ratio) shows up as a matchMedia change
   try { matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`).addEventListener('change', () => refit(prCap())); } catch (e) { /* the per-frame fit covers it */ }
-  window.addEventListener('resize', () => refit(prCap()));
+  // resize: correct the buffers in the handler itself, so the frame that follows the resize cannot be drawn through the
+  // old (and possibly fractional) render targets before the loop's own fitWindow gets to it
+  window.addEventListener('resize', () => { syncCanvas(); refit(prCap()); });
   // warmup render (compile shaders)
   G.player.updateCamera(0.016); updateEnv(0, G.player.pos);
   renderer.compile(scene, camera);

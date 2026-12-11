@@ -55,12 +55,25 @@ export function initPacing(renderer) { basePR = renderer.getPixelRatio(); lastW 
 // them fractional. SMAA then builds its edge texture on that half pixel and its lookup coordinates land between
 // texels: the whole frame comes out black, and only a strip that happened to alias survived. Driving the composer at
 // ratio 1 with the canvas's own integer buffer size keeps every pass one texel to one pixel.
+// The composer keeps its own pixel ratio, so it has to be pinned at 1 every time - adaptResolution and refit both raise
+// it again, and EffectComposer.setSize then multiplies the window by that ratio and lands back on a fraction.
 function fitComposer(R) {
   const C = G.composer; if (!C || !C.setSize) return;
   const bw = R.domElement.width, bh = R.domElement.height; if (!bw || !bh) return;
-  C.setPixelRatio?.(1);
+  if (C._pixelRatio !== 1) C.setPixelRatio(1);
   if (C.renderTarget1?.width === bw && C.renderTarget1.height === bh) return;
   C.setSize(bw, bh);
+}
+
+// called from the resize handler and from refit, before the render loop gets a chance to correct it: a frame drawn
+// between the resize and the next fitWindow would go through the stale (possibly fractional) buffers
+export function syncCanvas() {
+  const R = G.renderer; if (!R) return;
+  const w = innerWidth, h = innerHeight; if (!w || !h) return;
+  R.setSize(w, h);
+  G.camera.aspect = w / h; G.camera.updateProjectionMatrix();
+  fitComposer(R);
+  lastW = w; lastH = h;
 }
 
 export function fitWindow() {
@@ -92,14 +105,14 @@ export function adaptResolution(frameMs) {
   if (next !== scale) {
     scale = next; slow = fast = 0;
     G.renderer.setPixelRatio(basePR * scale);
-    G.composer.setPixelRatio?.(basePR * scale); G.composer.setSize(lastW, lastH);
-    fitWindow(); // the ratio changed, so the composer has to be re-fitted to the new integer buffer too
+    fitWindow(); // the buffer changed, so the composer is re-fitted to the new integer size (it stays at ratio 1)
   }
 }
 export const renderScale = () => scale;
 // a real window change: re-read the pixel ratio (zoom or another display), then the size
 export function refit(pr) {
   if (!G.renderer) return;
-  if (pr) { basePR = pr; G.renderer.setPixelRatio(basePR * scale); G.composer.setPixelRatio?.(basePR * scale); }
-  lastW = 0; lastH = 0; fitWindow();
+  if (pr) basePR = pr;
+  G.renderer.setPixelRatio(basePR * scale);
+  syncCanvas();
 }
