@@ -8,6 +8,7 @@ import { blocks, collideCircle, onRoad, instances, roofs, addBox, CURB, WATER_Y,
 import { makeHuman, animateHuman } from './human.js';
 import { sfxTone, sfxNoise, audioCtx, audioMaster, audioNoise } from './audio.js';
 import { GIVERS } from './missions.js';
+import { spawnPlayer } from './spawnpoint.js';
 
 const $ = (id) => document.getElementById(id);
 const P = () => G.player;
@@ -466,6 +467,7 @@ function beginRide() {
 }
 function endRide() {
   const p = P(); p.god = ride.god; p.mesh.visible = true; p.firstFrame = true; p.vel.set(0, 0, 0); p.vy = 0;
+  if (ride.kind === 'metro') spawnPlayer(p, ride.to.sx, ride.to.sz, { look: false, min: 0 }); // off the road, facing open street
   if (ride.kind === 'cruise') { p.pos.set(PIER.x, groundY(PIER.x, PIER.z), PIER.z); p.heading = p.yaw = -Math.PI / 2; G.toast?.('游船靠岸，欢迎再来'); }
   document.body.classList.remove('cine'); car.visible = false; G.cine = null;
   if (rumble) { const ctx = audioCtx(), r = rumble; rumble = null; r.g.gain.setTargetAtTime(0, ctx.currentTime, 0.2); r.s.stop(ctx.currentTime + 1); }

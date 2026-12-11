@@ -360,8 +360,7 @@ G.onPlayerDeath = () => {
       G.money -= fee;
       const P = G.player; P.dead = false; P.health = 100; P.armor = 0; P.h.body.rotation.x = 0; P.h.body.position.y = 0.95;
       const near = [[-545, -60], [545, 120], [-210, 330], [105, -330]].reduce((m, h) => (Math.hypot(h[0] - P.pos.x, h[1] - P.pos.z) < Math.hypot(m[0] - P.pos.x, m[1] - P.pos.z) ? h : m));
-      const gv = GIVERS[Math.min(G.progress, GIVERS.length - 1)];
-      spawnPlayer(P, near[0], near[1], { look: false, min: 0, toward: gv }); // kerbside by the hospital, facing toward the next mission
+      spawnPlayer(P, near[0], near[1], { look: false, min: 0 }); // kerbside by the hospital, facing the open street (not toward the next mission)
       G.setWanted(0); $('wasted').style.opacity = 0;
       G.toast(`医院治疗费 -¥${fee}`);
     }, 3500);

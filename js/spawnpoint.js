@@ -3,10 +3,10 @@
 // Runs only when the player is placed (new game, continue, death, end of the intro): never per frame.
 import * as THREE from 'three';
 import { collideCircle, raycastWorld, onRoad, groundY, RIVER, instances } from './world.js';
+import { angDiff } from './state.js';
 
-const RINGS = [5, 6.5, 8, 10, 12.5, 15, 19, 24, 30], ANG = 16, DIRS = 24, VIEW = 60;
+const RINGS = [[5, 6.5, 8, 10, 12.5, 15, 19, 24, 30], [36, 44, 54, 66, 80]], ANG = 16, DIRS = 24, VIEW = 60, CLEAR = 6;
 const _p = new THREE.Vector3(), _o = new THREE.Vector3(), _d = new THREE.Vector3();
-const angDiff = (a, b) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
 let posts = []; // lamp posts and tree trunks near the anchor (not colliders, but they block the chase camera)
 const postNear = (x, z, r) => posts.some((q) => (q[0] - x) ** 2 + (q[1] - z) ** 2 < r * r);
 // does a post stand on the 5.2 m line from the player back to the chase camera?
@@ -15,6 +15,7 @@ const ray = (x, z, yaw, max) => { _o.set(x, groundY(x, z) + 1.5, z); _d.set(Math
 
 function free(x, z) {
   if (Math.abs(x) < RIVER + 3) return false; // the Huangpu and its edge
+  if (onRoad(x, z)) return false; // never in traffic
   if (postNear(x, z, 1.2)) return false;
   const y = groundY(x, z); if (y < -0.5) return false;
   _p.set(x, 0, z); collideCircle(_p, 0.7, y);
@@ -28,7 +29,7 @@ function facing(x, z, tx, tz) {
   let best = -1e9, yaw = 0, open = 0;
   for (let i = 0; i < DIRS; i++) {
     const a = (i / DIRS) * Math.PI * 2, f = ray(x, z, a, VIEW), b = ray(x, z, a + Math.PI, 6);
-    let s = Math.min(f, 40) + Math.min(b, 5) * 2 - (postBehind(x, z, a) ? 25 : 0);
+    let s = Math.min(f, 40) + Math.min(b, 5) * 2 - (postBehind(x, z, a) ? 25 : 0) - (f < CLEAR ? 200 : 0); // never nose to a wall
     if (ta != null) s += Math.max(0, 1 - Math.abs(angDiff(a, ta)) / 0.6) * 30; // marker within ~35 degrees of centre
     if (s > best) { best = s; yaw = a; open = f; }
   }
@@ -41,26 +42,30 @@ export function findSpawn(ax, az, opts = {}) {
   const look = opts.look !== false, min = opts.min ?? 4;
   const cands = [];
   posts = [];
-  for (const q of instances.lamp.concat(instances.tree)) if (Math.abs(q[0] - ax) < 45 && Math.abs(q[1] - az) < 45) posts.push(q);
-  for (const r of RINGS) {
-    if (r < min) continue;
-    for (let k = 0; k < ANG; k++) {
-      const a = ((k + (r % 2) * 0.5) / ANG) * Math.PI * 2, x = ax + Math.sin(a) * r, z = az + Math.cos(a) * r;
-      if (!free(x, z)) continue;
-      const road = onRoad(x, z);
-      if (look && ray(x, z, Math.atan2(ax - x, az - z), r) < r - 1.5) continue; // the marker must be visible from here
-      cands.push({ x, z, r, road, pre: r + (road ? 30 : 0) });
+  for (const q of instances.lamp.concat(instances.tree)) if (Math.abs(q[0] - ax) < 90 && Math.abs(q[1] - az) < 90) posts.push(q);
+  // nearest rings first; only when nothing near is free, widen the search
+  if (min <= 0 && free(ax, az)) cands.push({ x: ax, z: az, r: 0 }); // the anchor itself when it is clear
+  for (let si = 0; si < RINGS.length; si++) {
+    if (si && cands.length) break;
+    for (const r of RINGS[si]) {
+      if (r < min) continue;
+      for (let k = 0; k < ANG; k++) {
+        const a = ((k + (r % 2) * 0.5) / ANG) * Math.PI * 2, x = ax + Math.sin(a) * r, z = az + Math.cos(a) * r;
+        if (!free(x, z)) continue;
+        if (look && r < 30 && ray(x, z, Math.atan2(ax - x, az - z), r) < r - 1.5) continue; // the marker must be visible from here
+        cands.push({ x, z, r });
+      }
     }
   }
-  if (!cands.length) return { x: ax, z: az, yaw: 0, open: 0, found: false };
-  cands.sort((a, b) => a.pre - b.pre);
+  if (!cands.length) { const f = facing(ax, az); return { x: ax, z: az, yaw: f.yaw, open: +f.open.toFixed(1), found: false }; }
+  cands.sort((a, b) => a.r - b.r);
   let best = null;
   for (const c of cands.slice(0, 14)) { // the nearest pavement spots; score their best view
     const t = look ? { x: ax, z: az } : opts.toward, f = facing(c.x, c.z, t?.x, t?.z);
-    const s = f.score - c.r * 0.8 - (c.road ? 40 : 0);
-    if (!best || s > best.s) best = { x: c.x, z: c.z, yaw: f.yaw, open: f.open, road: c.road, s };
+    const s = f.score - c.r * 0.8;
+    if (!best || s > best.s) best = { x: c.x, z: c.z, r: c.r, yaw: f.yaw, open: f.open, s };
   }
-  return { x: best.x, z: best.z, yaw: best.yaw, open: +best.open.toFixed(1), road: best.road, found: true };
+  return { x: best.x, z: best.z, r: best.r, yaw: best.yaw, open: +best.open.toFixed(1), found: true };
 }
 
 // place the player there, camera and body both facing the view

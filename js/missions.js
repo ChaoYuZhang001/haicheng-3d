@@ -10,6 +10,7 @@ import { sfx } from './audio.js';
 import { ring, markerMat, cpMat, say, objective, dist, P, PP, later, clearTimers, tickTimers, spawnCar, spawnEnemy, npc, blipAt } from './mkit.js';
 import { CHAPTERS2 } from './story2.js';
 import { chapterIntro } from './cutscene.js';
+import { spawnPlayer } from './spawnpoint.js';
 
 // Mission giver spots (marker "M" on map), one per chapter
 export const GIVERS = [
@@ -288,7 +289,7 @@ export function retryMission() {
   const gv = GIVERS[r.i]; if (!gv) return;
   if (p.vehicle) { const v = p.vehicle; v.dismount(); v.driver = null; v.mode = 'free'; p.vehicle = null; p.mesh.visible = true; }
   G.setWanted(0);
-  p.pos.set(gv.x, groundY(gv.x, gv.z), gv.z); p.vel.set(0, 0, 0); p.vy = 0; p.firstFrame = true;
+  spawnPlayer(p, gv.x, gv.z, { min: 0 }); // free pavement by the giver, facing the street
   G.fade?.();
   startMission(r.i);
 }
