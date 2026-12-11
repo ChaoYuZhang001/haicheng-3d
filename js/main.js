@@ -381,6 +381,8 @@ function loop() {
   updateCull(G.camera);
   // balanced quality redraws the sun's shadow map every other frame (it follows the player, so the lag is invisible)
   if (G.settings.quality === 1) { G.renderer.shadowMap.autoUpdate = false; if (frames & 1) G.renderer.shadowMap.needsUpdate = true; }
+  // at night the moon's shadows are faint: high quality refreshes them every 4th frame instead of every frame (~800 draw calls saved)
+  else if (G.settings.quality === 2) { G.renderer.shadowMap.autoUpdate = G.night < 0.8; if (!(frames & 3)) G.renderer.shadowMap.needsUpdate = true; }
   G.composer.render();
   adaptResolution(dt * 1000); // the time between frames includes the GPU work of the previous one
   frames++; fpsT += dt; if (fpsT > 1) { $('fps').textContent = frames + ' FPS'; frames = 0; fpsT = 0; }
