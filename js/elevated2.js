@@ -76,7 +76,7 @@ const NIGHT = [];
 
 function build(root) {
   const scene = new THREE.Group(); scene.name = 'elevated2'; root.add(scene);
-  const q = (G.settings && G.settings.quality) || 1;
+  const q = G.settings?.quality ?? 1; // ?? keeps quality 0 (|| turned it into 1)
   const conc = new THREE.MeshStandardMaterial({ color: 0x9a9b9e, roughness: 0.9, metalness: 0.05 });
   const asphalt = new THREE.MeshStandardMaterial({ color: 0x3c3e42, roughness: 0.85 });
   const barrier = new THREE.MeshStandardMaterial({ color: 0xcfd2d4, roughness: 0.55, metalness: 0.15 });
