@@ -326,8 +326,8 @@ let buf = '';
 export const plugin = {
   name: 'cheats',
   init() { bindCam(); initGun(G.scene); const q = /[?&]cheat=([A-Za-z,]+)/.exec(location.search); if (q) { const t = setInterval(() => { if (!G.started || G.cutscene || G.cine) return; clearInterval(t); setTimeout(() => q[1].split(',').forEach((c) => G.cheat(c)), 1500); }, 500); } }, // waits for the menu and the opening to finish
-  key(code) {
-    if (code.startsWith('Key')) {
+  key(code, e) {
+    if (code.startsWith('Key') && !e?.repeat) { // a held key must not flood the buffer with one letter and wipe a code being typed
       buf = (buf + code.slice(3)).slice(-12);
       for (const k of G.cheatCodes) if (buf.endsWith(k)) { buf = ''; G.cheat(k); break; }
     }

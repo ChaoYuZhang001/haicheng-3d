@@ -541,7 +541,7 @@ function onKey(e) {
     e.preventDefault(); e.stopImmediatePropagation(); return;
   }
   if (ride) {
-    if (e.code === 'Escape' || e.code === 'KeyP') return; // still pauses
+    if (e.code === 'Escape') return; // still pauses (P was removed everywhere so it cannot eat a cheat code)
     e.preventDefault(); e.stopImmediatePropagation();
     if (!e.repeat && ride.phase === 'go') ride.skip = true;
   }

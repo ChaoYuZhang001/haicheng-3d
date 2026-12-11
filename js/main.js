@@ -143,7 +143,8 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Tab') e.preventDefault();
   if (!G.started) return;
   if (G.shopOpen && !G.paused && (garageKey(e.code) || shopKey(e.code))) { e.preventDefault(); return; } // shop menus take F, Esc and the number keys
-  if (e.code === 'Escape' || e.code === 'KeyP') { togglePause(); return; }
+  // Escape only. P used to pause too, which swallowed the P in CHOPPER / SPEEDBOAT / SUPERCAR / NOPOLICE and froze the game mid-cheat.
+  if (e.code === 'Escape') { if (!e.repeat) togglePause(); return; }
   if (G.paused) return;
   if (G.cutscene) { if (!e.repeat) cutsceneKey(e.code); e.preventDefault(); return; } // skip it, or pick a choice
   if (callPlugins('key', e.code, e)) { e.preventDefault(); return; }
