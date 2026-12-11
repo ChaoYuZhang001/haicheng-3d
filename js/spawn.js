@@ -85,7 +85,9 @@ function updateWanted(dt) {
   if (G.sightT <= 0) {
     G.sightT = 0.25; let seen = false;
     const sees = (o, r) => {
-      const dx = f.x - o.x, dz = f.z - o.z, d = Math.hypot(dx, dz); if (d > r) return false; if (d < 6) return true;
+      // arm's reach only: a cop right beside you sees you even with a wall corner between, but 6 m was enough to
+      // see through a whole building and keep the wanted level pinned (the cooldown never started)
+      const dx = f.x - o.x, dz = f.z - o.z, d = Math.hypot(dx, dz); if (d > r) return false; if (d < 1.5) return true;
       _o.set(o.x, o.y + 1.5, o.z); _d.set(dx, f.y + 1 - _o.y, dz); const l = _d.length(); _d.divideScalar(l);
       return raycastWorld(_o, _d, l) >= l - 1.5;
     };

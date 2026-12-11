@@ -22,7 +22,10 @@ function winTex(rgb, lit) {
   return { map, emissiveMap: em };
 }
 function initMats() {
-  const glass = (col, night, tint, lit) => Object.assign({ color: col, roughness: 0.09, metalness: 0.82, envMapIntensity: 1.6, emissive: 0xfff3d0, emissiveIntensity: 0, night }, winTex(tint, lit));
+  // Glass towers mirror the sky when metalness is high: 0.82 with roughness 0.09 reflected as much light as the windows
+  // were meant to receive, so the curtain-wall texture washed out to a flat blue slab. Keep a little reflection for the
+  // sky to sit in, but low enough that the mullions and window bands still read at street distance.
+  const glass = (col, night, tint, lit) => Object.assign({ color: col, roughness: 0.22, metalness: 0.45, envMapIntensity: 0.75, emissive: 0xfff3d0, emissiveIntensity: 0, night }, winTex(tint, lit));
   mat('gA', glass(0xb7c9d8, 1.05, '#6d8498', 1)); mat('gB', glass(0x8fa9c4, 1.0, '#4d6278', 2)); mat('gC', glass(0xc5d4e2, 1.1, '#7e93a8', 3));
   mat('steel', { color: 0xc9cfd6, roughness: 0.32, metalness: 0.85 });
   mat('alum', { color: 0xdfe4ea, roughness: 0.4, metalness: 0.7 });

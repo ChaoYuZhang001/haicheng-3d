@@ -50,17 +50,31 @@ export function initPacing(renderer) { basePR = renderer.getPixelRatio(); lastW 
 // pixel ratio, window tiling, fullscreen, a resize while the tab was hidden) without delivering a resize event, and a
 // buffer left behind draws the world into part of the canvas: the picture shrinks into a strip beside black bands.
 // So this compares the buffer itself, not the sizes we last asked for, and repairs it. A few integer reads a frame.
+// Same idea for the composer: its render targets must be exactly the drawing buffer, in whole pixels. EffectComposer
+// sizes them as width * pixelRatio, so a window height that does not divide by the ratio (925 * 1.25 = 1156.25) leaves
+// them fractional. SMAA then builds its edge texture on that half pixel and its lookup coordinates land between
+// texels: the whole frame comes out black, and only a strip that happened to alias survived. Driving the composer at
+// ratio 1 with the canvas's own integer buffer size keeps every pass one texel to one pixel.
+function fitComposer(R) {
+  const C = G.composer; if (!C || !C.setSize) return;
+  const bw = R.domElement.width, bh = R.domElement.height; if (!bw || !bh) return;
+  C.setPixelRatio?.(1);
+  if (C.renderTarget1?.width === bw && C.renderTarget1.height === bh) return;
+  C.setSize(bw, bh);
+}
+
 export function fitWindow() {
   const R = G.renderer; if (!R) return;
   const w = innerWidth, h = innerHeight; if (!w || !h) return;
   const pr = R.getPixelRatio();
   const bw = Math.max(1, Math.floor(w * pr)), bh = Math.max(1, Math.floor(h * pr));
   const cv = R.domElement, rt = G.composer?.renderTarget1;
-  const stale = cv.width !== bw || cv.height !== bh || (rt && (Math.abs(rt.width - bw) > 1 || Math.abs(rt.height - bh) > 1));
+  const stale = cv.width !== bw || cv.height !== bh || (rt && (rt.width !== bw || rt.height !== bh));
   if (!stale && w === lastW && h === lastH) return;
   lastW = w; lastH = h;
   G.camera.aspect = w / h; G.camera.updateProjectionMatrix();
-  R.setSize(w, h); G.composer.setSize(w, h);
+  R.setSize(w, h);
+  fitComposer(R);
 }
 export function shouldRender(dtMs) {
   const cap = G.settings.fpsCap ?? 60; if (!cap) return true;
@@ -79,6 +93,7 @@ export function adaptResolution(frameMs) {
     scale = next; slow = fast = 0;
     G.renderer.setPixelRatio(basePR * scale);
     G.composer.setPixelRatio?.(basePR * scale); G.composer.setSize(lastW, lastH);
+    fitWindow(); // the ratio changed, so the composer has to be re-fitted to the new integer buffer too
   }
 }
 export const renderScale = () => scale;

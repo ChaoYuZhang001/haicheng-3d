@@ -274,9 +274,11 @@ function initMaterials() {
   for (const s of ['glass', 'glass2', 'office', 'resi', 'resi2', 'stone', 'brick', 'metal']) {
     const t = T.facade(s);
     const glass = s.startsWith('glass');
+    // A glass facade reads as the window grid only while the reflection stays quieter than the texture. At metalness
+    // 0.7 / roughness 0.12 the sky reflection covered the mullions and every tower came out as one flat blue slab.
     M[s] = new THREE.MeshStandardMaterial({
       map: t.map, emissiveMap: t.emissiveMap, emissive: 0xffffff, emissiveIntensity: 0,
-      roughness: glass ? 0.12 : 0.8, metalness: glass ? 0.7 : 0.05, envMapIntensity: glass ? 1.4 : 0.6,
+      roughness: glass ? 0.26 : 0.8, metalness: glass ? 0.4 : 0.05, envMapIntensity: glass ? 0.7 : 0.6,
     });
     M[s].userData.nightGlow = s === 'stone' ? 1.6 : 1.1;
   }
