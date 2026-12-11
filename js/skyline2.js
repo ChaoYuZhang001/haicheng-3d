@@ -69,20 +69,27 @@ function twist(x, z, H) {
 
 // ---- tapering square tower with a see-through trapezoid opening at the top
 function opener(x, z, H) {
-  const W0 = 46, W1 = 10, D0 = 46, D1 = 40, N = 16, cut0 = 0.85, cut1 = 0.965;
-  let prev = 0;
+  const W0 = 46, W1 = 10, D0 = 46, D1 = 40, N = 16, cut0 = 0.8, cut1 = 0.965;
+  const w = (t) => W0 + (W1 - W0) * t, d = (t) => D0 + (D1 - D0) * t;
+  let ga = 1, gb = 0;
   for (let i = 0; i < N; i++) {
     const t0 = i / N, t1 = (i + 1) / N, h = H / N;
-    const w = (t) => W0 + (W1 - W0) * t, d = (t) => D0 + (D1 - D0) * t;
     const ww = (w(t0) + w(t1)) / 2, dd = (d(t0) + d(t1)) / 2, yy = Y + (t0 + t1) / 2 * H;
-    const gap = t0 >= cut0 && t1 <= cut1;
-    if (!gap) add('gC', box(ww, h + 0.2, dd), x, yy, z);
-    else { // two legs, the opening between them reads as the trapezoid aperture
-      const leg = ww * 0.30, inset = (ww - leg) / 2 * 0.5 + leg / 2;
-      add('gC', box(leg, h + 0.2, dd), x - ww / 2 + leg / 2, yy, z);
-      add('gC', box(leg, h + 0.2, dd), x + ww / 2 - leg / 2, yy, z);
+    if (t0 >= cut0 && t1 <= cut1) { ga = Math.min(ga, t0); gb = Math.max(gb, t1); continue; }
+    add('gC', box(ww, h + 0.2, dd), x, yy, z);
+  }
+  // aperture through the z faces: an inverted trapezoid, wide under the lintel and narrow at the sill.
+  // Two legs whose inner faces slope outward going up (one box each, vertices moved).
+  const hb = w(ga) / 2 * 0.22, ht = w(gb) / 2 * 0.72, dd = (d(ga) + d(gb)) / 2, gh = (gb - ga) * H;
+  for (const sd of [-1, 1]) {
+    const g = box(1, 1, dd), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const t = p.getY(i) + 0.5, outer = p.getX(i) * sd > 0;
+      const r = outer ? w(ga + (gb - ga) * t) / 2 : hb + (ht - hb) * t;
+      p.setXYZ(i, sd * r, (t - 0.5) * (gh + 0.2), p.getZ(i));
     }
-    prev = t1;
+    g.computeVertexNormals();
+    add('gC', g, x, Y + (ga + gb) / 2 * H, z);
   }
   add('crown', box(W1 + 3, 4, D1 * 0.7), x, Y + H + 2, z);
   addBox(x - W0 / 2, x + W0 / 2, z - D0 / 2, z + D0 / 2, H * cut0);
