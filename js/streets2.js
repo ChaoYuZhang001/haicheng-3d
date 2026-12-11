@@ -156,7 +156,10 @@ export function buildRoadPaint(scene) {
       for (const sgn of [-1, 1]) {
         const off = 8.2 * sgn;
         const pt = (u) => ax === 'x' ? [u, c + off] : [c + off, u];
-        quadUp(bus, pt(u0), pt(u1), r, 1.7, y, [0, 0, 1, (u1 - u0) / 30]);
+        // traffic keeps right: the +z lane of an x road runs +x, the +x lane of a z road runs -z.
+        // v runs with travel and u from the driver's left to right, so the text is upright and unmirrored for them.
+        const dir = ax === 'x' ? sgn : -sgn, f = ax === 'x' ? [dir, 0] : [0, dir];
+        quadUp(bus, pt(dir > 0 ? u0 : u1), pt(dir > 0 ? u1 : u0), [f[1], -f[0]], 1.7, y, [0, 0, 1, (u1 - u0) / 30]);
       }
     }
   }

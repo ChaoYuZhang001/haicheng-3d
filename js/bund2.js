@@ -2,7 +2,7 @@
 // replacing the four blocks at cx=-155 between z -440 and 0. The promenade (x -89..-70)
 // keeps the generator's paving and gains a flood wall, balustrade, lamps and flagpoles.
 import * as THREE from 'three';
-import { BLOCK_OVERRIDE, bld, addBox, CURB, instances } from './world.js';
+import { BLOCK_OVERRIDE, bld, addBox, CURB } from './world.js';
 
 const Y0 = CURB;
 const FACE = -117;          // river face of the row
@@ -179,18 +179,7 @@ function buildProm(scene) {
   const pm = new THREE.InstancedMesh(new THREE.BoxGeometry(0.36, 0.8, 0.36), sm('cream'), posts.length);
   posts.forEach((z, i) => { o.position.set(-72.75, 1.3, z); o.updateMatrix(); pm.setMatrixAt(i, o.matrix); });
   pm.castShadow = true; pm.userData.bund2 = 1; scene.add(pm);
-  // old lamps: bronze post and a warm globe, clear of the cruise pier at z ~ -116
-  const lampZ = [];
-  for (let z = a + 8; z < b; z += 20) if (Math.abs(z + 116.5) > 9) lampZ.push(z);
-  const lampM = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.07, 0.11, 3.2, 7), sm('bronze'), lampZ.length);
-  const globeM = new THREE.InstancedMesh(new THREE.SphereGeometry(0.28, 8, 6), glowMat(), lampZ.length);
-  lampZ.forEach((z, i) => {
-    o.position.set(-75.6, 1.6, z); o.updateMatrix(); lampM.setMatrixAt(i, o.matrix);
-    o.position.set(-75.6, 3.35, z); o.updateMatrix(); globeM.setMatrixAt(i, o.matrix);
-  });
-  lampM.castShadow = true; lampM.userData.bund2 = globeM.userData.bund2 = 1; scene.add(lampM, globeM);
-  // benches facing the river, between the lamps
-  for (let z = a + 15; z < b; z += 20) if (Math.abs(z + 116.5) > 8) instances.bench.push([-78, z, Math.PI / 2]);
+  // lamps and benches come from world.js (instances.lamp at x -72, instances.bench at x -75); no second row here
   // flagpoles
   const poles = [];
   for (let z = a + 26; z < b; z += 64) poles.push(z);
