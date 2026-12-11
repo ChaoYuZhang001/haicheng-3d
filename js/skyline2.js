@@ -62,7 +62,14 @@ function twist(x, z, H) {
   add('gA', g, x, Y + H / 2, z);
   add('crown', cyl(3.2, 16, 14, 24), x, Y + H + 7, z);
   add('crown', cyl(0.5, 1.6, 22, 8), x, Y + H + 25, z);
-  addCircle(x, z, 26, H + 40); beacons.push(new THREE.Vector3(x, Y + H + 38, z));
+  // colliders follow the taper: one circle per band (a single cylinder was wide at the top, narrow at the foot)
+  const NB = 8;
+  for (let i = 0; i < NB; i++) {
+    const t0 = i / NB, t1 = (i + 1) / NB;
+    addCircle(x, z, 32 * (1 - 0.52 * (t0 + t1) / 2) + 1, Y + t1 * H + 1, Y + t0 * H - 1);
+  }
+  addCircle(x, z, 16.5, Y + H + 14, Y + H - 1); // the crown capsule
+  beacons.push(new THREE.Vector3(x, Y + H + 38, z));
   bld('plaza').top(x, z, 74, 74, Y + 0.02);
   bld('stone').walls(x, z, 74, 74, Y, 6, [16, 14]); addBox(x - 37, x + 37, z - 37, z + 37, Y + 6);
 }
@@ -92,8 +99,24 @@ function opener(x, z, H) {
     add('gC', g, x, Y + (ga + gb) / 2 * H, z);
   }
   add('crown', box(W1 + 3, 4, D1 * 0.7), x, Y + H + 2, z);
-  addBox(x - W0 / 2, x + W0 / 2, z - D0 / 2, z + D0 / 2, H * cut0);
-  addCircle(x, z, 5, H + 6); beacons.push(new THREE.Vector3(x, Y + H + 6, z));
+  // colliders follow the taper, band by band: one box of the shaft's full width was ~40 m too wide at the crown,
+  // so you hit empty air beside the tower (and the jet did, at altitude)
+  const NS = 10;
+  for (let i = 0; i < NS; i++) {
+    const t0 = i / NS, t1 = (i + 1) / NS;
+    if (t0 >= cut0 && t1 <= cut1) continue; // the see-through opening
+    // above the sill only the two legs beside the opening are solid; below it the section is whole
+    const upper = t0 >= cut0;
+    const hw = upper ? w(t1) / 2 + 0.4 : w((t0 + t1) / 2) / 2 + 0.6;
+    const hd = d((t0 + t1) / 2) / 2 + 0.6;
+    const inner = upper ? Math.max(1.5, w(t0) / 2 * 0.2) : -1; // the legs' inner edge at the sill
+    if (upper) {
+      for (const sd of [-1, 1]) addBox(x + sd * inner, x + sd * hw, z - hd, z + hd, Y + t1 * H, Y + t0 * H - 0.5);
+    } else addBox(x - hw, x + hw, z - hd, z + hd, Y + t1 * H, Y + t0 * H - 0.5);
+  }
+  const hwT = W1 / 2 + 1.5, hdT = D1 / 2 + 1;
+  addBox(x - hwT, x + hwT, z - hdT, z + hdT, Y + H + 4, Y + H - 0.5); // the crown slab
+  beacons.push(new THREE.Vector3(x, Y + H + 6, z));
   bld('plaza').top(x, z, 70, 70, Y + 0.02);
   bld('stone').walls(x, z, 70, 70, Y, 8, [16, 14]); addBox(x - 35, x + 35, z - 35, z + 35, Y + 8);
 }
@@ -106,6 +129,8 @@ function pagoda(x, z, H) {
     const h = (H * 0.8) * (k < 6 ? 1 : 0.72) / (6 + 7 * 0.72);
     add('gB', box(w, h, w), x, y + h / 2, z);
     add('alum', box(w + 3.2, 1.1, w + 3.2), x, y + h, z);
+    // each setback gets its own collider; one box at the base width left an invisible skirt for the top 6 tiers
+    addBox(x - w / 2 - 0.4, x + w / 2 + 0.4, z - w / 2 - 0.4, z + w / 2 + 0.4, y + h, y - 0.5);
     for (const s of [-1, 1]) {
       add('steel', box(0.5, h * 0.92, w * 0.16), x + s * (w / 2 + 0.4), y + h * 0.5, z);
       add('steel', box(w * 0.16, h * 0.92, 0.5), x, y + h * 0.5, z + s * (w / 2 + 0.4));
@@ -114,7 +139,7 @@ function pagoda(x, z, H) {
   }
   add('steel', new THREE.ConeGeometry(w * 0.85, 26, 4), x, y + 13, z);
   add('steel', cyl(0.35, 0.9, 34, 6), x, y + 40, z);
-  addCircle(x, z, 16, y + 60); beacons.push(new THREE.Vector3(x, y + 58, z));
+  addCircle(x, z, w * 0.5 + 1, y + 60, y - 0.5); beacons.push(new THREE.Vector3(x, y + 58, z)); // the spire and the top tier
   bld('plaza').top(x, z, 64, 64, Y + 0.02);
   bld('stone').walls(x, z, 64, 64, Y, 5, [16, 14]); addBox(x - 32, x + 32, z - 32, z + 32, Y + 5);
 }

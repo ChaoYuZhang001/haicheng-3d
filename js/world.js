@@ -86,8 +86,8 @@ export function addBox(minX, maxX, minZ, maxZ, h = 200, y0 = -10) {
   cellsFor(c, (k) => { if (!grid.has(k)) grid.set(k, []); grid.get(k).push(c); });
   return c;
 }
-export function addCircle(x, z, r, h = 200) {
-  const c = { type: 1, x, z, r, minX: x - r, maxX: x + r, minZ: z - r, maxZ: z + r, y0: -10, h };
+export function addCircle(x, z, r, h = 200, y0 = -10) {
+  const c = { type: 1, x, z, r, minX: x - r, maxX: x + r, minZ: z - r, maxZ: z + r, y0, h };
   if (DRY) return c;
   colliders.push(c);
   cellsFor(c, (k) => { if (!grid.has(k)) grid.set(k, []); grid.get(k).push(c); });

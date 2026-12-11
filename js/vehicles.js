@@ -169,6 +169,7 @@ export function carModel(type, color) {
   if (type !== 'ev') { const gr = new THREE.Mesh(g.grille, trimMat); gr.position.set(0, lightY - (type === 'bus' || type === 'van' ? 0.2 : type === 'super' ? 0.12 : 0.02), L / 2 + 0.035); if (type === 'super') gr.scale.set(1.5, 0.8, 1); body.add(gr); }
   for (const sz of [1, -1]) { const pl = new THREE.Mesh(g.plate, plateMat); pl.position.set(0, g.base + 0.12, sz * (L / 2 + 0.09)); body.add(pl); }
   const extra = {};
+  extra.shell = lower; // the painted body panel, so a crash can dent this one car and not the whole type
   if (type === 'taxi') {
     const sign = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.2, 0.25), new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffcc33, emissiveIntensity: 0.6 }));
     sign.position.set(0, t.H + 0.08, -0.2); body.add(sign);
@@ -254,6 +255,7 @@ export class Vehicle {
     this.driver = null; this.ai = null; this.mode = 'free'; this.siren = type === 'police';
     this.wheelSpin = 0; this.radius = this.t.W / 2; this.circles = Math.max(3, Math.round(this.t.L / this.t.W) + 1);
     this.lastHitT = 0; this.sinking = false; this.locked = false;
+    this.dents = 0; this.shellGeo = null; // crumple state: dents taken, and this car's private body-shell geometry once it needs one
     this.sync();
     G.vehicles.push(this);
   }
@@ -281,9 +283,15 @@ export class Vehicle {
     this.steer += (steerTarget - this.steer) * Math.min(1, dt * 8);
     const wb = t.wb || t.L * 0.62;
     if (!air) this.heading += (vF * Math.tan(this.steer) / wb) * dt * (inp.handbrake ? 1.35 : 1);
+    // The body turns, but the velocity keeps pointing where it was: rebuilding the velocity from the OLD forward
+    // axis made the car turn on rails — no yaw ever became side-slip, so it could never slide. Write this frame's
+    // velocity in the old axes first, then project it onto the new ones; grip decides how fast it lines up.
+    this.vel.x = fx * vF + rx * vL; this.vel.z = fz * vF + rz * vL;
     const nfx = Math.sin(this.heading), nfz = Math.cos(this.heading);
-    this.vel.x = nfx * vF + -nfz * vL; this.vel.z = nfz * vF + nfx * vL;
-    this.speedF = vF; this.drifting = Math.abs(vL) > 4;
+    const vx0 = this.vel.x, vz0 = this.vel.z;
+    const nF = vx0 * nfx + vz0 * nfz, nL = -vx0 * nfz + vz0 * nfx;
+    this.vel.x = nfx * nF + -nfz * nL; this.vel.z = nfz * nF + nfx * nL;
+    this.speedF = nF; this.drifting = Math.abs(nL) > 1.6;
     this.integrate(dt);
   }
   integrate(dt) {
@@ -291,7 +299,7 @@ export class Vehicle {
     p.x += this.vel.x * dt; p.z += this.vel.z * dt;
     // world collisions via circles along length
     const fx = Math.sin(this.heading), fz = Math.cos(this.heading), n = this.circles, L = this.t.L - this.t.W;
-    let impact = 0;
+    let impact = 0, ix = 0, iz = 0;
     for (let k = 0; k < n; k++) {
       const off = (k / (n - 1) - 0.5) * L;
       const c = { x: p.x + fx * off, z: p.z + fz * off }, ox = c.x, oz = c.z;
@@ -299,12 +307,13 @@ export class Vehicle {
       if (hit) {
         p.x += c.x - ox; p.z += c.z - oz;
         const vn = this.vel.x * hit.x + this.vel.z * hit.z;
-        if (vn < 0) { this.vel.x -= vn * hit.x * 1.35; this.vel.z -= vn * hit.z * 1.35; impact = Math.max(impact, -vn); }
+        // c now sits on the surface: that is the contact point the crumple needs
+        if (vn < 0) { this.vel.x -= vn * hit.x * 1.35; this.vel.z -= vn * hit.z * 1.35; if (-vn > impact) { impact = -vn; ix = c.x; iz = c.z; } }
         // torque from off-centre hit
         this.heading += off * (hit.x * fz - hit.z * fx) * 0.002 * Math.abs(vn);
       }
     }
-    if (impact > 5) this.damage(impact * impact * (this.kind === 'bike' ? 0.3 : 0.6), 'crash');
+    if (impact > 8) { this.damage(impact * impact * (this.kind === 'bike' ? 0.3 : 0.6), 'crash'); if (impact > 14) this.dent(ix, iz, impact / 12); }
     if (this.kind === 'bike' && impact > 9 && this.driver) this.throwRider(impact);
     if (impact > 3 && this === G.player.vehicle) { G.shake = Math.min(1.2, impact / 15); sfx('crash', Math.min(1, impact / 20)); }
     // vertical
@@ -313,6 +322,52 @@ export class Vehicle {
     if (p.y <= gy) { if (this.vy < -8 && this === G.player.vehicle) G.shake = 0.5; p.y = gy; this.vy = Math.max(0, (gy - old.y) / dt * 0.6); if (gy - old.y < -0.5) this.vy = 0; }
     if (Math.abs(p.x) < RIVER && p.y < WATER_Y + 0.6 && !this.sinking) { this.sinking = true; sfx('splash'); this.health = Math.min(this.health, 50); }
     if (this.sinking) { this.vel.multiplyScalar(Math.exp(-2 * dt)); p.y = Math.max(WATER_Y - 4, p.y - dt * 0.6); this.vy = 0; }
+  }
+  // crumple the painted shell where it was hit: hx/hz is the contact point on the ground plane in world space.
+  // The first dent gives this car its own copy of the body geometry, so its type's other cars stay straight.
+  dent(hx, hz, strength = 1) {
+    if (this.kind !== 'car' || this.dents >= 8) return; // boats, bikes, helis and the tank keep their shape
+    const shell = this.model.extra.shell; if (!shell) return; // a MODEL_EXT body without a painted panel
+    if (!this.shellGeo) {
+      const cg = shell.geometry.clone(); // never the cache entry itself: that one is shared by every car of this type
+      this.shellGeo = cg; shell.geometry = cg;
+      this.shellOrig = cg.attributes.position.array.slice(); // undeformed panel, so cumulative push can be capped
+      cg.computeBoundingBox(); this.shellCY = (cg.boundingBox.min.y + cg.boundingBox.max.y) / 2;
+    }
+    // world hit point -> the shell's own local frame: undo the car's heading and the mesh's offset inside the body
+    const dx = hx - this.pos.x, dz = hz - this.pos.z, ch = Math.cos(this.heading), sh = Math.sin(this.heading);
+    const bx = dx * ch - dz * sh, bz = dx * sh + dz * ch; // body frame: local +Z is the nose, +X the car's left
+    if (!this.shellOff) {
+      // profileGeo centres the panel on its own origin (x = height, y = along the car, z = width), so its middle is
+      // (0,0,0) and only the depth offset of the mesh itself has to be undone
+      const gg = this.shellGeo; gg.computeBoundingBox();
+      const bb = gg.boundingBox;
+      this.shellOff = { x: (bb.min.x + bb.max.x) / 2, y: (bb.min.y + bb.max.y) / 2, z: (bb.min.z + bb.max.z) / 2 };
+      this.shellCY = this.shellOff.y;
+    }
+    const lx = bx - shell.position.x - this.shellOff.x, lz = bz - shell.position.z - this.shellOff.z;
+    // The panel's geometry has x = width, y = height, z = along the car (profileGeo rotates the side profile that way),
+    // so the contact lands at (lx, lz) in those axes and the dent spreads over a circle around it.
+    // The panel is low-poly (a few hundred vertices, mostly at the corners), so the dent has to be generous in reach
+    // to catch any of them at all — a narrow, realistic dent moved nothing and the car looked untouched.
+    const halfW = Math.max(0.6, this.t.W / 2), rad = clamp(halfW * (3.0 + (strength - 1) * 0.6), 2.2, 4.2);
+    const l = Math.hypot(lx, lz) || 1, nx = -lx / l, nz = -lz / l; // inward: toward the panel's middle
+    const depth = clamp(1.1 + (strength - 1) * 0.35, 1.1, 2.2) / (1 + this.dents * 0.18), r2 = rad * rad;
+    const pos = this.shellGeo.attributes.position.array, orig = this.shellOrig;
+    for (let i = 0; i < pos.length; i += 3) {
+      const dw = pos[i] - lx, dl = pos[i + 2] - lz, d2 = dw * dw + dl * dl;
+      if (d2 > r2) continue;
+      const k = Math.max(0, 1 - Math.sqrt(d2) / rad), f = k * k * (3 - 2 * k); // smoothstep: a flat fold, not a spike
+      let mw = pos[i] + nx * depth * f, ml = pos[i + 2] + nz * depth * f;
+      // never push a vertex more than 0.55 m from where the panel started: a car cannot be turned inside out
+      const ow = mw - orig[i], ol = ml - orig[i + 2], m = Math.hypot(ow, ol);
+      if (m > 0.55) { mw = orig[i] + ow * 0.55 / m; ml = orig[i + 2] + ol * 0.55 / m; }
+      pos[i] = mw; pos[i + 2] = ml;
+    }
+    this.shellGeo.attributes.position.needsUpdate = true;
+    this.shellGeo.computeVertexNormals();
+    this.shellGeo.computeBoundingSphere();
+    this.dents++;
   }
   damage(n, src) {
     if (this.dead) return;
@@ -552,6 +607,7 @@ export class Vehicle {
   }
   remove() {
     G.scene.remove(this.mesh);
+    this.shellGeo?.dispose(); // only a dented car owns a private geometry; shared cache entries are never disposed
     const i = G.vehicles.indexOf(this); if (i >= 0) G.vehicles.splice(i, 1);
     if (this.driver && this.driver !== G.player) this.driver.remove?.();
   }

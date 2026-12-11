@@ -15,7 +15,7 @@ import { updatePopulation, spawnTraffic, spawnParked } from './spawn.js';
 import { initMissions, updateMissions, onPlayerDied, GIVERS, MISSION_TITLES, refreshGivers, retryMission } from './missions.js';
 import { buildStory, updateStory } from './story2.js';
 import { cutsceneKey } from './cutscene.js';
-import { collectSmall, updateCull, initPacing, shouldRender, adaptResolution } from './perf.js';
+import { collectSmall, updateCull, initPacing, shouldRender, adaptResolution, refit, fitWindow } from './perf.js';
 import { loadPlugins, callPlugins, savePlugins, loadPluginSaves } from './plugins.js';
 import { initHud, updateHud } from './hud.js';
 import { initSide, updateSide, sideKey, shopKey, resetSide } from './side.js';
@@ -45,7 +45,9 @@ async function boot() {
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
   // mobile GPUs drop the context when memory runs out: say so instead of freezing on a black screen
   renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); $('loading').style.display = 'flex'; $('loading').classList.remove('ready'); status('显存不足，图形已中断 · 轻触重新加载（会自动用流畅画质）'); try { const sv = JSON.parse(localStorage.getItem('haicheng-save') || '{}'); sv.quality = 0; localStorage.setItem('haicheng-save', JSON.stringify(sv)); } catch (err) { /* private mode */ } $('loading').onclick = () => location.reload(); });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, q > 1 ? 1.5 : q > 0 ? 1.25 : 1));
+  const pr0 = Math.min(window.devicePixelRatio, q > 1 ? 1.5 : q > 0 ? 1.25 : 1);
+  const prCap = () => Math.min(window.devicePixelRatio, q > 1 ? 1.5 : q > 0 ? 1.25 : 1);
+  renderer.setPixelRatio(pr0);
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.enabled = q > 0; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.6;
@@ -77,7 +79,7 @@ async function boot() {
   const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.5, 0.5, 0.85);
   if (q > 0) composer.addPass(bloom);
   composer.addPass(new OutputPass());
-  if (q === 1) composer.addPass(new SMAAPass(window.innerWidth * renderer.getPixelRatio(), window.innerHeight * renderer.getPixelRatio()));
+  if (q === 1) composer.addPass(new SMAAPass(window.innerWidth * pr0, window.innerHeight * pr0));
   composer.setSize(window.innerWidth, window.innerHeight);
   G.composer = composer; G.bloom = bloom; initPacing(renderer);
 
@@ -106,10 +108,9 @@ async function boot() {
     addPickup(k, x, 0.15, z, a, 60);
   for (let i = 0; i < 26; i++) spawnTraffic(15, 220);
 
-  window.addEventListener('resize', () => {
-    camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix();
-    renderer.setSize(window.innerWidth, window.innerHeight); composer.setSize(window.innerWidth, window.innerHeight);
-  });
+  // a display change (page zoom, the window dragged to a screen with another pixel ratio) shows up as a matchMedia change
+  try { matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`).addEventListener('change', () => refit(prCap())); } catch (e) { /* the per-frame fit covers it */ }
+  window.addEventListener('resize', () => refit(prCap()));
   // warmup render (compile shaders)
   G.player.updateCamera(0.016); updateEnv(0, G.player.pos);
   renderer.compile(scene, camera);
@@ -373,10 +374,12 @@ function loop() {
   requestAnimationFrame(loop);
   const now = performance.now();
   if (G.loopOff) { last = now; return; } // automated tests step and render on demand
+  fitWindow(); // before any early return: the menu and a paused game must recover from a stale buffer too
   if (!shouldRender(now - last)) return; // frame cap: skip this display refresh
   let dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (!G.started || G.paused) { if (!G.paused || (frames++ & 1)) G.composer.render(); return; } // menus redraw at half rate
   step(dt);
+  fitWindow(); // also inside the simulation step, in case the menu path above was throttled
   updateCull(G.camera);
   // balanced quality redraws the sun's shadow map every other frame (it follows the player, so the lag is invisible)
   if (G.settings.quality === 1) { G.renderer.shadowMap.autoUpdate = false; if (frames & 1) G.renderer.shadowMap.needsUpdate = true; }

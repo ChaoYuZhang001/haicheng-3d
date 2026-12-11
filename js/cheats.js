@@ -241,9 +241,26 @@ function driveJet(v, inp, dt) {
     const fall = -vy; p.y = floor; if (v.pitchA < 0) v.pitchA = 0;
     if (fall > 9 || (Math.abs(v.roll) > 0.5 && v.spd > 20)) v.damage((fall + v.spd * 0.3) * 40, 'crash');
   }
-  // buildings: a hard hit at speed wrecks it
-  const c = { x: p.x, z: p.z }, hit = collideCircle(c, 3, p.y + 1.5);
-  if (hit && v.spd > 15) { v.damage(v.spd * 30, 'crash'); v.spd *= 0.3; p.x = c.x; p.z = c.z; G.shake = 1; sfx('crash'); }
+  // buildings: a tapered tower is only as wide as its own section at that height, so test the whole airframe
+  // (nose, tail, both wing tips) instead of one 3 m circle at the centre — that let the wings slice through walls
+  const rx = fz, rz = -fx; // right vector (fx, fz are the nose direction, already computed above)
+  let pushed = false;
+  for (const [along, side, r] of [[5.5, 0, 1.2], [0, 0, 2.4], [-5.5, 0, 1.6], [0, 5.0, 0.9], [0, -5.0, 0.9]]) {
+    const c = { x: p.x + fx * along + rx * side, z: p.z + fz * along + rz * side };
+    const ox = c.x, oz = c.z, hit = collideCircle(c, r, p.y + 1.5);
+    if (!hit) continue;
+    p.x += c.x - ox; p.z += c.z - oz; pushed = true;
+  }
+  if (pushed) { v.nudgeT = 0.35; }
+  else v.nudgeT = Math.max(0, (v.nudgeT || 0) - dt);
+  // the damage/audio fires once per contact, not on every frame of a long scrape
+  if (v.nudgeT > 0 && !v.nudgeHit) {
+    v.nudgeHit = true;
+    if (v.spd > 15) { v.damage(v.spd * 30, 'crash'); v.spd *= 0.3; sfx('crash'); }
+    else v.spd *= 0.85; // scraping along a wall at low speed grinds it down but does not stop it dead
+    if (v.driver === G.player) G.shake = Math.max(G.shake || 0, Math.min(1, 0.4 + v.spd / 120));
+  }
+  if (v.nudgeT <= 0) v.nudgeHit = false;
   v.air = p.y > floor + 0.5; v.speedF = v.spd; v.vy = vy; v.yawV = -v.roll; v.rotor = 1;
 }
 function syncJet(v) {

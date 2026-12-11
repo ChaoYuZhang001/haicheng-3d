@@ -9,7 +9,7 @@
 //   save()/load() its own slice of the save file, stored under its name
 export const PLUGINS = [];
 // one module per feature; a missing file is skipped with a console error
-const MODULES = ['./peds2.js', './transit.js', './gfx2.js', './weather2.js', './ux.js', './garage2.js', './bund2.js', './skyline2.js', './elevated2.js', './streets2.js', './trailer.js', './cheats.js', './voice.js'];
+const MODULES = ['./peds2.js', './transit.js', './gfx2.js', './skid.js', './weather2.js', './ux.js', './garage2.js', './bund2.js', './skyline2.js', './elevated2.js', './streets2.js', './trailer.js', './cheats.js', './voice.js'];
 export async function loadPlugins() {
   for (const m of MODULES) {
     try { const mod = await import(m); if (mod.plugin) PLUGINS.push(mod.plugin); }

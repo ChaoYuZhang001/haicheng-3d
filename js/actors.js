@@ -257,6 +257,7 @@ function shoot(shooter, o, d, w) {
     }
   } else if (hitV) {
     hitV.damage(w.dmg * 0.9, shooter); G.fx.sparks(end); sfx('hit', 0.4, end);
+    if (w.dmg >= 25) hitV.dent(end.x, end.z, 0.5 + w.dmg / 80); // a heavy round leaves a small crease where it struck the panel
     if (byPlayer) { G.hitMarker = 0.1; if (hitV.driver && hitV.driver !== P && Math.random() < 0.08) hitV.driver.damage(w.dmg, shooter, d); }
   } else if (best < w.range) {
     G.fx.impact(end, worldN);

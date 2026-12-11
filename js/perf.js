@@ -44,7 +44,24 @@ export function updateCull(cam) {
 }
 // frame pacing and render scale
 let acc = 0, slow = 0, fast = 0, scale = 1, basePR = 1;
-export function initPacing(renderer) { basePR = renderer.getPixelRatio(); }
+let lastW = 0, lastH = 0;
+export function initPacing(renderer) { basePR = renderer.getPixelRatio(); lastW = innerWidth; lastH = innerHeight; }
+// The drawing buffer must always match the window. Some browsers change it (page zoom, a second display with another
+// pixel ratio, window tiling, fullscreen, a resize while the tab was hidden) without delivering a resize event, and a
+// buffer left behind draws the world into part of the canvas: the picture shrinks into a strip beside black bands.
+// So this compares the buffer itself, not the sizes we last asked for, and repairs it. A few integer reads a frame.
+export function fitWindow() {
+  const R = G.renderer; if (!R) return;
+  const w = innerWidth, h = innerHeight; if (!w || !h) return;
+  const pr = R.getPixelRatio();
+  const bw = Math.max(1, Math.floor(w * pr)), bh = Math.max(1, Math.floor(h * pr));
+  const cv = R.domElement, rt = G.composer?.renderTarget1;
+  const stale = cv.width !== bw || cv.height !== bh || (rt && (Math.abs(rt.width - bw) > 1 || Math.abs(rt.height - bh) > 1));
+  if (!stale && w === lastW && h === lastH) return;
+  lastW = w; lastH = h;
+  G.camera.aspect = w / h; G.camera.updateProjectionMatrix();
+  R.setSize(w, h); G.composer.setSize(w, h);
+}
 export function shouldRender(dtMs) {
   const cap = G.settings.fpsCap ?? 60; if (!cap) return true;
   acc += dtMs; const need = 1000 / cap - 1.5;
@@ -52,6 +69,7 @@ export function shouldRender(dtMs) {
   acc = acc > need * 3 ? 0 : acc - need; return true;
 }
 export function adaptResolution(frameMs) {
+  fitWindow(); // before any pixel-ratio change, so setSize always gets the current window
   if (G.settings.autoRes === false || G.loopOff) return;
   if (frameMs > 26) { slow++; fast = 0; } else if (frameMs < 13) { fast++; slow = 0; } else { slow = Math.max(0, slow - 1); fast = Math.max(0, fast - 1); }
   let next = scale;
@@ -60,7 +78,13 @@ export function adaptResolution(frameMs) {
   if (next !== scale) {
     scale = next; slow = fast = 0;
     G.renderer.setPixelRatio(basePR * scale);
-    G.composer.setPixelRatio?.(basePR * scale); G.composer.setSize(innerWidth, innerHeight);
+    G.composer.setPixelRatio?.(basePR * scale); G.composer.setSize(lastW, lastH);
   }
 }
 export const renderScale = () => scale;
+// a real window change: re-read the pixel ratio (zoom or another display), then the size
+export function refit(pr) {
+  if (!G.renderer) return;
+  if (pr) { basePR = pr; G.renderer.setPixelRatio(basePR * scale); G.composer.setPixelRatio?.(basePR * scale); }
+  lastW = 0; lastH = 0; fitWindow();
+}

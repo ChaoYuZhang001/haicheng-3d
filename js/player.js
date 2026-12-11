@@ -266,7 +266,12 @@ export function vehHit(a, b) {
     b.vel.x += j * nx / mb; b.vel.z += j * nz / mb;
     if (b.mode === 'traffic') { b.mode = 'free'; b.ai = null; b.hitByPlayer = 5; if (b.driver) b.driverAngryT = 4; }
     const imp = -rv;
-    if (imp > 4) { a.damage(imp * imp * 0.3, 'crash'); b.damage(imp * imp * 0.4, a.driver === G.player ? G.player : 'crash'); }
+    if (imp > 4) {
+      a.damage(imp * imp * 0.3, 'crash'); b.damage(imp * imp * 0.4, a.driver === G.player ? G.player : 'crash');
+      // crumple each shell at the point where the two bodies meet, one radius short of the other car's centre
+      a.dent(a.pos.x + nx * (a.t.W / 2), a.pos.z + nz * (a.t.W / 2), imp / 8);
+      b.dent(b.pos.x - nx * (b.t.W / 2), b.pos.z - nz * (b.t.W / 2), imp / 8);
+    }
     if (imp > 3 && (a === G.player.vehicle || b === G.player.vehicle)) { sfx('crash', Math.min(1, imp / 18)); G.shake = Math.min(1, imp / 14); G.fx.sparks(a.pos.clone().add(new THREE.Vector3(nx * a.t.W / 2, 0.7, nz * a.t.W / 2))); }
     if (b.type === 'police' && a === G.player.vehicle && imp > 4) G.crime?.(1, 'ram');
     if (imp > 7) for (const q of [a, b]) if (q.kind === 'bike' && q.driver) q.throwRider(imp);

@@ -1,6 +1,9 @@
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { width: 100%; height: 100%; overflow: hidden; background: #000; color: #fff; font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif; user-select: none; }
-#game canvas { display: block; }
+/* the canvas always fills the window: if the drawing buffer ever lags behind (zoom, DPR change, a window resized
+   without a resize event) the picture is stretched for a fraction of a second instead of leaving black bands */
+#game { position: fixed; inset: 0; }
+#game canvas { display: block; width: 100% !important; height: 100% !important; }
 kbd { background: rgba(255,255,255,0.15); border: 1px solid rgba(255,255,255,0.35); border-radius: 4px; padding: 0 6px; font-family: inherit; }
 
 .logo { font-size: 64px; font-weight: 900; letter-spacing: 6px; text-shadow: 0 4px 30px rgba(255, 60, 120, 0.6); }
